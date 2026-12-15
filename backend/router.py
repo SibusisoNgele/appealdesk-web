@@ -1,0 +1,1257 @@
+import base64
+import json
+import re
+from typing import Any, Optional
+from urllib.parse import parse_qs, urlparse
+
+from backend.auth import (
+    ADMIN_COOKIE_NAME,
+    CLIENT_COOKIE_NAME,
+    create_session_token,
+    generate_otp,
+    hash_otp,
+    hash_password,
+    is_otp_expired,
+    make_set_cookie_header,
+    parse_cookies,
+    verify_google_id_token,
+    verify_password,
+    verify_session_token,
+)
+from backend.case_engine import (
+    DEFAULT_FACULTIES,
+    PLANS,
+    STAGE_BY_KEY,
+    STAGES,
+    build_case_diagnostic,
+    calculate_plan_pricing,
+    default_agent_forms,
+    default_agent_questions,
+    default_submission_instructions,
+    draft_appeal_letter,
+    generate_ticket_ref,
+)
+from backend.config import get_gmail_config, get_public_config, get_yoco_config
+from backend.db import DBConnection, ensure_initialized, utc_now_iso
+from backend.mailer import (
+    send_agent_contact_email,
+    send_case_understanding_email,
+    send_final_package_email,
+    send_otp_email,
+    send_payment_confirmed_email,
+    send_welcome_email,
+)
+from backend.payments import create_yoco_checkout, verify_yoco_webhook_signature
+from backend.pdf_generator import generate_case_pdf
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB per uploaded document
+
+
+def _safe_json(text: Optional[str], fallback: Any) -> Any:
+    if not text:
+        return fallback
+    try:
+        return json.loads(text)
+    except Exception:
+        return fallback
+
+
+def _get_origin(headers) -> str:
+    proto = headers.get("X-Forwarded-Proto") or "http"
+    host = headers.get("X-Forwarded-Host") or headers.get("Host") or "127.0.0.1:8000"
+    return f"{proto}://{host}"
+
+
+def _is_https(headers) -> bool:
+    return (headers.get("X-Forwarded-Proto") or "").lower() == "https"
+
+
+def _send_json(handler, status: int, data: dict, cookies: Optional[list[str]] = None) -> None:
+    body = json.dumps(data, default=str).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(body)))
+    for c in (cookies or []):
+        handler.send_header("Set-Cookie", c)
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _send_bytes(handler, status: int, data: bytes, content_type: str, filename: str = "", inline: bool = False) -> None:
+    handler.send_response(status)
+    handler.send_header("Content-Type", content_type)
+    handler.send_header("Cache-Control", "no-store")
+    if filename:
+        safe_name = re.sub(r'[^A-Za-z0-9._-]', "_", filename)
+        disp = "inline" if inline else "attachment"
+        handler.send_header("Content-Disposition", f'{disp}; filename="{safe_name}"')
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+def _read_body_bytes(handler) -> bytes:
+    length = int(handler.headers.get("Content-Length", 0) or 0)
+    if length <= 0:
+        return b""
+    if length > 12 * 1024 * 1024:
+        raise ValueError("Request payload too large (max 12MB).")
+    return handler.rfile.read(length)
+
+
+def _read_json_body(handler) -> dict:
+    raw = _read_body_bytes(handler)
+    if not raw:
+        return {}
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Invalid JSON request body.") from exc
+
+
+def _get_session_user(handler, db: DBConnection, role: str) -> Optional[dict]:
+    cookies = parse_cookies(handler.headers.get("Cookie", ""))
+    cookie_name = ADMIN_COOKIE_NAME if role == "admin" else CLIENT_COOKIE_NAME
+    token = cookies.get(cookie_name, "")
+    if not token:
+        auth_hdr = handler.headers.get("Authorization", "")
+        if auth_hdr.startswith("Bearer "):
+            token = auth_hdr[7:].strip()
+    payload = verify_session_token(token, required_role=role)
+    if not payload:
+        return None
+    user = db.fetchone(
+        "SELECT id, email, full_name, role, auth_provider, email_verified, needs_appeal_help, preferred_faculty, phone, created_at FROM users WHERE id = ? AND role = ?",
+        (int(payload["uid"]), role),
+    )
+    return user
+
+
+def _ensure_case_for_client(db: DBConnection, user: dict) -> dict:
+    case_row = db.fetchone("SELECT * FROM cases WHERE user_id = ?", (user["id"],))
+    if case_row:
+        return case_row
+    fac_key = user.get("preferred_faculty") or "Science"
+    fac = DEFAULT_FACULTIES.get(fac_key, DEFAULT_FACULTIES["Science"])
+    ticket_ref = generate_ticket_ref(fac_key)
+    now = utc_now_iso()
+    cid = db.insert_returning_id(
+        """
+        INSERT INTO cases (
+            user_id, ticket_ref, stage, status_note, assigned_agent_name, assigned_agent_email, assigned_desk,
+            application_json, case_summary_text, created_at, updated_at
+        )
+        VALUES (?, ?, 'account_created', ?, 'Pending Plan Selection', ?, ?, ?, '', ?, ?)
+        """,
+        (
+            user["id"],
+            ticket_ref,
+            "Account verified. Complete your comprehensive appeal application to receive your personalized case review.",
+            fac["agent_email"],
+            fac["desk_name"],
+            json.dumps({"faculty": fac_key, "overallCode": "MRNM", "examCycle": "Normal"}),
+            now,
+            now,
+        ),
+    )
+    db.execute(
+        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'system', 'Academic Appeal Desk', ?, ?)",
+        (cid, f"Case profile {ticket_ref} created. Complete your comprehensive appeal application to begin.", now),
+    )
+    return db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+
+
+def _serialize_case_bundle(db: DBConnection, user: dict, case_row: dict, include_admin_emails: bool = False) -> dict:
+    app = _safe_json(case_row.get("application_json"), {})
+    forms = _safe_json(case_row.get("agent_forms_json"), [])
+    questions = _safe_json(case_row.get("agent_questions_json"), [])
+    diag = build_case_diagnostic(user.get("full_name") or "Student", app)
+    stage_meta = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])
+
+    messages = db.fetchall(
+        "SELECT id, sender_role, sender_name, body, created_at FROM case_messages WHERE case_id = ? ORDER BY id ASC",
+        (case_row["id"],),
+    )
+    files = db.fetchall(
+        "SELECT id, uploaded_by_role, uploader_name, category, filename, mime_type, size_bytes, created_at FROM case_files WHERE case_id = ? ORDER BY id DESC",
+        (case_row["id"],),
+    )
+    emails = db.fetchall(
+        "SELECT id, to_email, subject, template_key, body_text, attachment_name, delivery_status, error_message, created_at FROM email_logs WHERE user_id = ? OR case_id = ? ORDER BY id DESC LIMIT 25",
+        (user["id"], case_row["id"]),
+    )
+
+    is_paid = case_row.get("payment_status") in ("Paid", "Waiver Applied")
+    return {
+        "user": {
+            "id": user["id"],
+            "email": user["email"],
+            "full_name": user["full_name"],
+            "role": user["role"],
+            "auth_provider": user.get("auth_provider", "email"),
+            "email_verified": bool(user.get("email_verified")),
+            "needs_appeal_help": bool(user.get("needs_appeal_help", 1)),
+            "preferred_faculty": user.get("preferred_faculty") or "Science",
+            "phone": user.get("phone") or "",
+            "created_at": user.get("created_at", ""),
+        },
+        "case": {
+            "id": case_row["id"],
+            "ticket_ref": case_row["ticket_ref"],
+            "stage": case_row["stage"],
+            "stage_order": stage_meta["order"],
+            "stage_label": stage_meta["label"],
+            "stage_desc": stage_meta["desc"],
+            "status_note": case_row.get("status_note") or "",
+            "assigned_agent_name": case_row.get("assigned_agent_name") or diag["lead_agent"],
+            "assigned_agent_email": case_row.get("assigned_agent_email") or diag["agent_email"],
+            "assigned_desk": case_row.get("assigned_desk") or diag["desk_name"],
+            "application": app,
+            "diagnostic": diag,
+            "case_summary_text": case_row.get("case_summary_text") or diag["summary_text"],
+            "plan_tier": case_row.get("plan_tier") or "",
+            "plan_amount_zar": int(case_row.get("plan_amount_zar") or 0),
+            "discount_pct": int(case_row.get("discount_pct") or 0),
+            "voucher_code": case_row.get("voucher_code") or "",
+            "net_amount_zar": int(case_row.get("net_amount_zar") or 0),
+            "payment_status": case_row.get("payment_status") or "Unpaid",
+            "is_paid": is_paid,
+            "yoco_checkout_id": case_row.get("yoco_checkout_id") or "",
+            "payment_ref": case_row.get("payment_ref") or "",
+            "paid_at": case_row.get("paid_at") or "",
+            "agent_forms": forms,
+            "agent_questions": questions,
+            "appeal_letter_text": case_row.get("appeal_letter_text") or "",
+            "compiled_instructions_text": case_row.get("compiled_instructions_text") or "",
+            "final_ready_at": case_row.get("final_ready_at") or "",
+            "created_at": case_row.get("created_at") or "",
+            "updated_at": case_row.get("updated_at") or "",
+        },
+        "stages": STAGES,
+        "plans": list(PLANS.values()),
+        "faculties": DEFAULT_FACULTIES,
+        "messages": messages,
+        "files": files,
+        "emails": emails,
+    }
+
+
+def _complete_payment_and_connect_agent(
+    db: DBConnection,
+    user: dict,
+    case_row: dict,
+    payment_ref: str,
+    payment_status: str,
+    base_url: str,
+) -> dict:
+    app = _safe_json(case_row.get("application_json"), {})
+    fac_key = app.get("faculty") or user.get("preferred_faculty") or "Science"
+    fac = DEFAULT_FACULTIES.get(fac_key, DEFAULT_FACULTIES["Science"])
+    plan = PLANS.get(case_row.get("plan_tier") or "tier2", PLANS["tier2"])
+    now = utc_now_iso()
+
+    existing_forms = _safe_json(case_row.get("agent_forms_json"), [])
+    existing_qs = _safe_json(case_row.get("agent_questions_json"), [])
+    forms_to_save = existing_forms if existing_forms else default_agent_forms(app)
+    qs_to_save = existing_qs if existing_qs else default_agent_questions(app)
+
+    status_note = f"Payment cleared ({payment_ref}). Connected with {fac['lead_agent']} ({fac['desk_name']}), who will review your case and guide your appeal."
+    next_stage = case_row.get("stage")
+    if STAGE_BY_KEY.get(next_stage, STAGES[0])["order"] < 4:
+        next_stage = "payment_confirmed"
+
+    db.execute(
+        """
+        UPDATE cases
+        SET payment_status = ?, payment_ref = ?, paid_at = ?, stage = ?, status_note = ?,
+            assigned_agent_name = ?, assigned_agent_email = ?, assigned_desk = ?,
+            agent_forms_json = ?, agent_questions_json = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            payment_status,
+            payment_ref,
+            now,
+            next_stage,
+            status_note,
+            fac["lead_agent"],
+            fac["agent_email"],
+            fac["desk_name"],
+            json.dumps(forms_to_save),
+            json.dumps(qs_to_save),
+            now,
+            case_row["id"],
+        ),
+    )
+    db.execute(
+        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'system', 'Billing & Desk Dispatch', ?, ?)",
+        (case_row["id"], status_note, now),
+    )
+
+    email_info = send_payment_confirmed_email(
+        db=db,
+        to_email=user["email"],
+        full_name=user["full_name"],
+        ticket_ref=case_row["ticket_ref"],
+        plan_name=plan["name"],
+        net_zar=int(case_row.get("net_amount_zar") or 0),
+        payment_ref=payment_ref,
+        agent_name=fac["lead_agent"],
+        desk_name=fac["desk_name"],
+        user_id=user["id"],
+        case_id=case_row["id"],
+        base_url=base_url,
+    )
+    return email_info
+
+
+def handle_api_request(handler, method: str) -> None:
+    """Unified HTTP API router shared by local dev-server.py and Vercel api/index.py."""
+    ensure_initialized()
+    parsed = urlparse(handler.path)
+    path = parsed.path.rstrip("/") or "/"
+    query = parse_qs(parsed.query)
+    origin = _get_origin(handler.headers)
+    is_https = _is_https(handler.headers)
+
+    try:
+        # Block any direct /backend/* requests on Vercel
+        if path.startswith("/backend"):
+            return _send_json(handler, 403, {"ok": False, "error": "Forbidden"})
+
+        # ------------------------------------------------------------------
+        # PUBLIC HEALTH & CONFIG
+        # ------------------------------------------------------------------
+        if method == "GET" and path == "/api/health":
+            return _send_json(handler, 200, {"ok": True, "config": get_public_config()})
+
+        if method == "GET" and path == "/api/config/public":
+            return _send_json(handler, 200, {"ok": True, **get_public_config(), "plans": list(PLANS.values()), "stages": STAGES})
+
+        # ------------------------------------------------------------------
+        # YOCO WEBHOOK (RAW BODY SIGNATURE VERIFICATION)
+        # ------------------------------------------------------------------
+        if method == "POST" and path == "/api/webhooks/yoco":
+            raw_body = _read_body_bytes(handler)
+            wh_id = handler.headers.get("webhook-id", "")
+            wh_ts = handler.headers.get("webhook-timestamp", "")
+            wh_sig = handler.headers.get("webhook-signature", "")
+            if not verify_yoco_webhook_signature(raw_body, wh_id, wh_ts, wh_sig):
+                return _send_json(handler, 400, {"ok": False, "error": "Invalid Yoco webhook signature."})
+
+            event = json.loads(raw_body.decode("utf-8"))
+            if event.get("type") == "payment.succeeded":
+                payload = event.get("payload") or {}
+                meta = payload.get("metadata") or {}
+                checkout_id = meta.get("checkoutId") or payload.get("checkoutId") or ""
+                case_id_str = meta.get("caseId") or ""
+                with DBConnection() as db:
+                    case_row = None
+                    if case_id_str.isdigit():
+                        case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (int(case_id_str),))
+                    if not case_row and checkout_id:
+                        case_row = db.fetchone("SELECT * FROM cases WHERE yoco_checkout_id = ?", (checkout_id,))
+                    if case_row and case_row.get("payment_status") != "Paid":
+                        user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                        if user:
+                            ref = payload.get("id") or checkout_id or f"YOCO-{case_row['id']}"
+                            _complete_payment_and_connect_agent(db, user, case_row, ref, "Paid", origin)
+            return _send_json(handler, 200, {"received": True})
+
+        # ------------------------------------------------------------------
+        # CLIENT AUTH: REGISTER, OTP VERIFY, RESEND, GOOGLE, LOGIN, RESET
+        # ------------------------------------------------------------------
+        if method == "POST" and path == "/api/auth/register":
+            body = _read_json_body(handler)
+            full_name = (body.get("fullName") or body.get("full_name") or "").strip()
+            email = (body.get("email") or "").strip().lower()
+            password = body.get("password") or ""
+            faculty = (body.get("faculty") or "Science").strip()
+            phone = (body.get("phone") or "").strip()
+            needs_help = 1 if body.get("needsAppealHelp", True) else 0
+
+            if not full_name or len(full_name) < 2:
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter your full name."})
+            if not email or "@" not in email or "." not in email:
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter a valid email address."})
+            if len(password) < 6:
+                return _send_json(handler, 400, {"ok": False, "error": "Password must be at least 6 characters long."})
+            if faculty not in DEFAULT_FACULTIES:
+                faculty = "Science"
+
+            now = utc_now_iso()
+            with DBConnection() as db:
+                existing = db.fetchone("SELECT id, email_verified, role FROM users WHERE email = ?", (email,))
+                if existing and existing.get("role") == "admin":
+                    return _send_json(handler, 409, {"ok": False, "error": "This email belongs to an administrator account."})
+                if existing and existing.get("email_verified"):
+                    return _send_json(handler, 409, {"ok": False, "error": "An account with this email already exists. Please sign in or reset your password."})
+
+                pw_hash = hash_password(password)
+                if existing:
+                    uid = existing["id"]
+                    db.execute(
+                        "UPDATE users SET full_name = ?, password_hash = ?, preferred_faculty = ?, phone = ?, needs_appeal_help = ?, updated_at = ? WHERE id = ?",
+                        (full_name, pw_hash, faculty, phone, needs_help, now, uid),
+                    )
+                else:
+                    uid = db.insert_returning_id(
+                        """
+                        INSERT INTO users (email, full_name, password_hash, role, auth_provider, email_verified, needs_appeal_help, preferred_faculty, phone, created_at, updated_at)
+                        VALUES (?, ?, ?, 'client', 'email', 0, ?, ?, ?, ?, ?)
+                        """,
+                        (email, full_name, pw_hash, needs_help, faculty, phone, now, now),
+                    )
+
+                db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = 'signup'", (email,))
+                otp_code, otp_hash, expires_at = generate_otp()
+                db.execute(
+                    "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, 'signup', ?, ?, 0, ?)",
+                    (email, otp_hash, expires_at, now),
+                )
+                email_res = send_otp_email(db, email, full_name, otp_code, purpose="signup", user_id=uid)
+
+            resp = {
+                "ok": True,
+                "email": email,
+                "requiresOtp": True,
+                "emailDelivery": email_res["delivery_status"],
+                "message": (
+                    f"We sent a 6-digit verification OTP to {email}. Enter it below to verify your account."
+                    if email_res["delivery_status"] == "sent_gmail"
+                    else f"OTP generated for {email}. Add GMAIL_USER & GMAIL_APP_PASSWORD in .env for real inbox delivery."
+                ),
+            }
+            if email_res["delivery_status"] != "sent_gmail":
+                resp["devOtpPreview"] = otp_code
+            return _send_json(handler, 200, resp)
+
+        if method == "POST" and path == "/api/auth/resend-otp":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            purpose = "reset" if body.get("purpose") == "reset" else "signup"
+            now = utc_now_iso()
+            with DBConnection() as db:
+                user = db.fetchone("SELECT id, full_name, email FROM users WHERE email = ? AND role = 'client'", (email,))
+                if not user:
+                    return _send_json(handler, 404, {"ok": False, "error": "No client account found for that email."})
+                db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = ?", (email, purpose))
+                otp_code, otp_hash, expires_at = generate_otp()
+                db.execute(
+                    "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                    (email, purpose, otp_hash, expires_at, now),
+                )
+                email_res = send_otp_email(db, email, user["full_name"], otp_code, purpose=purpose, user_id=user["id"])
+            resp = {
+                "ok": True,
+                "emailDelivery": email_res["delivery_status"],
+                "message": f"A new 6-digit OTP has been sent to {email}.",
+            }
+            if email_res["delivery_status"] != "sent_gmail":
+                resp["devOtpPreview"] = otp_code
+            return _send_json(handler, 200, resp)
+
+        if method == "POST" and path == "/api/auth/verify-otp":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            otp = (body.get("otp") or "").strip()
+            if not email or len(otp) != 6:
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter your email and 6-digit OTP code."})
+
+            now = utc_now_iso()
+            with DBConnection() as db:
+                otp_row = db.fetchone(
+                    "SELECT * FROM otp_codes WHERE email = ? AND purpose = 'signup' AND used = 0 ORDER BY id DESC LIMIT 1",
+                    (email,),
+                )
+                if not otp_row or is_otp_expired(otp_row["expires_at"]) or otp_row["code_hash"] != hash_otp(otp):
+                    return _send_json(handler, 400, {"ok": False, "error": "Invalid or expired OTP code. Please try again or request a new code."})
+
+                db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
+                db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE email = ?", (now, email))
+                user = db.fetchone("SELECT * FROM users WHERE email = ? AND role = 'client'", (email,))
+                case_row = _ensure_case_for_client(db, user)
+                welcome_res = send_welcome_email(db, user["email"], user["full_name"], case_row["ticket_ref"], user["id"], case_row["id"], origin)
+                bundle = _serialize_case_bundle(db, user, case_row)
+
+            token = create_session_token(user["id"], user["email"], "client")
+            cookie = make_set_cookie_header(CLIENT_COOKIE_NAME, token, secure=is_https)
+            return _send_json(
+                handler,
+                200,
+                {
+                    "ok": True,
+                    "message": "Account verified! Your Welcome Email has been sent to guide you through your comprehensive appeal application.",
+                    "welcomeEmailDelivery": welcome_res["delivery_status"],
+                    "profile": bundle,
+                },
+                cookies=[cookie],
+            )
+
+        if method == "POST" and path == "/api/auth/google":
+            body = _read_json_body(handler)
+            credential = (body.get("credential") or "").strip()
+            faculty = (body.get("faculty") or "Science").strip()
+            if faculty not in DEFAULT_FACULTIES:
+                faculty = "Science"
+            try:
+                g_info = verify_google_id_token(credential)
+            except ValueError as exc:
+                return _send_json(handler, 400, {"ok": False, "error": str(exc)})
+
+            email = g_info["email"]
+            full_name = g_info["full_name"]
+            google_sub = g_info["google_sub"]
+            now = utc_now_iso()
+            is_new_user = False
+
+            with DBConnection() as db:
+                user = db.fetchone("SELECT * FROM users WHERE email = ?", (email,))
+                if user and user.get("role") == "admin":
+                    return _send_json(handler, 403, {"ok": False, "error": "Please sign into the dedicated Admin Portal at /admin."})
+                if not user:
+                    is_new_user = True
+                    uid = db.insert_returning_id(
+                        """
+                        INSERT INTO users (email, full_name, password_hash, role, auth_provider, google_sub, email_verified, needs_appeal_help, preferred_faculty, created_at, updated_at)
+                        VALUES (?, ?, '', 'client', 'google', ?, 1, 1, ?, ?, ?)
+                        """,
+                        (email, full_name, google_sub, faculty, now, now),
+                    )
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (uid,))
+                else:
+                    db.execute(
+                        "UPDATE users SET email_verified = 1, google_sub = ?, updated_at = ? WHERE id = ?",
+                        (google_sub, now, user["id"]),
+                    )
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (user["id"],))
+
+                case_row = _ensure_case_for_client(db, user)
+                if is_new_user:
+                    send_welcome_email(db, user["email"], user["full_name"], case_row["ticket_ref"], user["id"], case_row["id"], origin)
+                bundle = _serialize_case_bundle(db, user, case_row)
+
+            token = create_session_token(user["id"], user["email"], "client")
+            cookie = make_set_cookie_header(CLIENT_COOKIE_NAME, token, secure=is_https)
+            return _send_json(
+                handler,
+                200,
+                {
+                    "ok": True,
+                    "isNewUser": is_new_user,
+                    "message": "Welcome! Your Google account is connected and your Welcome Email has been sent." if is_new_user else "Signed in with Google.",
+                    "profile": bundle,
+                },
+                cookies=[cookie],
+            )
+
+        if method == "POST" and path == "/api/auth/login":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            password = body.get("password") or ""
+            with DBConnection() as db:
+                user = db.fetchone("SELECT * FROM users WHERE email = ? AND role = 'client'", (email,))
+                if not user or not verify_password(password, user.get("password_hash") or ""):
+                    return _send_json(handler, 401, {"ok": False, "error": "Incorrect email or password."})
+                if not user.get("email_verified"):
+                    return _send_json(handler, 403, {"ok": False, "requiresOtp": True, "email": email, "error": "Please verify your account with the 6-digit OTP sent to your email."})
+                case_row = _ensure_case_for_client(db, user)
+                bundle = _serialize_case_bundle(db, user, case_row)
+
+            token = create_session_token(user["id"], user["email"], "client")
+            cookie = make_set_cookie_header(CLIENT_COOKIE_NAME, token, secure=is_https)
+            return _send_json(handler, 200, {"ok": True, "profile": bundle}, cookies=[cookie])
+
+        if method == "POST" and path == "/api/auth/logout":
+            cookie = make_set_cookie_header(CLIENT_COOKIE_NAME, "", max_age=0, secure=is_https)
+            return _send_json(handler, 200, {"ok": True}, cookies=[cookie])
+
+        if method == "GET" and path == "/api/auth/me":
+            with DBConnection() as db:
+                user = _get_session_user(handler, db, "client")
+                if not user:
+                    return _send_json(handler, 200, {"ok": True, "authenticated": False, "profile": None})
+                case_row = _ensure_case_for_client(db, user)
+                bundle = _serialize_case_bundle(db, user, case_row)
+            return _send_json(handler, 200, {"ok": True, "authenticated": True, "profile": bundle})
+
+        if method == "POST" and path == "/api/auth/forgot-password":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            if not email or "@" not in email:
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter your account email address."})
+
+            now = utc_now_iso()
+            dev_otp = None
+            delivery = "local_preview"
+            with DBConnection() as db:
+                user = db.fetchone("SELECT id, full_name, email FROM users WHERE email = ? AND role = 'client'", (email,))
+                if user:
+                    db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = 'reset'", (email,))
+                    otp_code, otp_hash, expires_at = generate_otp()
+                    db.execute(
+                        "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, 'reset', ?, ?, 0, ?)",
+                        (email, otp_hash, expires_at, now),
+                    )
+                    res = send_otp_email(db, email, user["full_name"], otp_code, purpose="reset", user_id=user["id"])
+                    delivery = res["delivery_status"]
+                    if delivery != "sent_gmail":
+                        dev_otp = otp_code
+            resp = {
+                "ok": True,
+                "emailDelivery": delivery,
+                "message": f"If an account exists for {email}, a 6-digit password reset OTP has been sent.",
+            }
+            if dev_otp:
+                resp["devOtpPreview"] = dev_otp
+            return _send_json(handler, 200, resp)
+
+        if method == "POST" and path == "/api/auth/reset-password":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            otp = (body.get("otp") or "").strip()
+            new_pw = body.get("newPassword") or body.get("password") or ""
+            if len(new_pw) < 6:
+                return _send_json(handler, 400, {"ok": False, "error": "New password must be at least 6 characters long."})
+            now = utc_now_iso()
+            with DBConnection() as db:
+                otp_row = db.fetchone(
+                    "SELECT * FROM otp_codes WHERE email = ? AND purpose = 'reset' AND used = 0 ORDER BY id DESC LIMIT 1",
+                    (email,),
+                )
+                if not otp_row or is_otp_expired(otp_row["expires_at"]) or otp_row["code_hash"] != hash_otp(otp):
+                    return _send_json(handler, 400, {"ok": False, "error": "Invalid or expired reset OTP code."})
+                db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
+                db.execute(
+                    "UPDATE users SET password_hash = ?, email_verified = 1, updated_at = ? WHERE email = ? AND role = 'client'",
+                    (hash_password(new_pw), now, email),
+                )
+            return _send_json(handler, 200, {"ok": True, "message": "Password reset successfully! You can now sign in with your new password."})
+
+        # ------------------------------------------------------------------
+        # CLIENT WORKFLOW ENDPOINTS (AUTH REQUIRED)
+        # ------------------------------------------------------------------
+        if path.startswith("/api/client/"):
+            with DBConnection() as db:
+                user = _get_session_user(handler, db, "client")
+                if not user:
+                    return _send_json(handler, 401, {"ok": False, "error": "Please sign in to access your client profile."})
+                case_row = _ensure_case_for_client(db, user)
+
+                if method == "GET" and path == "/api/client/profile":
+                    return _send_json(handler, 200, {"ok": True, "profile": _serialize_case_bundle(db, user, case_row)})
+
+                if method == "POST" and path == "/api/client/application":
+                    body = _read_json_body(handler)
+                    app = body.get("application") or body
+                    fac_key = app.get("faculty") or user.get("preferred_faculty") or "Science"
+                    if fac_key not in DEFAULT_FACULTIES:
+                        fac_key = "Science"
+                    app["faculty"] = fac_key
+                    fac = DEFAULT_FACULTIES[fac_key]
+                    diag = build_case_diagnostic(user["full_name"], app)
+                    now = utc_now_iso()
+
+                    current_order = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])["order"]
+                    next_stage = "application_submitted" if current_order < 2 else case_row["stage"]
+                    status_note = (
+                        f"Comprehensive application reviewed for {fac['name']} ({diag['code']}). "
+                        f"Proceed to select your advisory plan to connect with {fac['lead_agent']}."
+                    )
+                    existing_letter = (case_row.get("appeal_letter_text") or "").strip()
+                    letter_text = existing_letter or draft_appeal_letter(user["full_name"], user["email"], case_row["ticket_ref"], app, [])
+                    instructions = (case_row.get("compiled_instructions_text") or "").strip() or default_submission_instructions(user["full_name"], case_row["ticket_ref"], app)
+
+                    db.execute("UPDATE users SET preferred_faculty = ?, phone = ?, updated_at = ? WHERE id = ?", (fac_key, (app.get("phone") or user.get("phone") or ""), now, user["id"]))
+                    db.execute(
+                        """
+                        UPDATE cases
+                        SET application_json = ?, case_summary_text = ?, stage = ?, status_note = ?,
+                            assigned_desk = ?, assigned_agent_email = ?,
+                            appeal_letter_text = ?, compiled_instructions_text = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            json.dumps(app),
+                            diag["summary_text"],
+                            next_stage,
+                            status_note,
+                            fac["desk_name"],
+                            fac["agent_email"],
+                            letter_text,
+                            instructions,
+                            now,
+                            case_row["id"],
+                        ),
+                    )
+                    db.execute(
+                        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'system', 'Case Diagnostic Engine', ?, ?)",
+                        (case_row["id"], status_note, now),
+                    )
+                    email_res = send_case_understanding_email(
+                        db, user["email"], user["full_name"], case_row["ticket_ref"], diag, user["id"], case_row["id"], origin
+                    )
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (user["id"],))
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": "Application submitted! We sent a personalized email summarizing your case — please select your advisory plan next.",
+                            "emailDelivery": email_res["delivery_status"],
+                            "profile": _serialize_case_bundle(db, user, case_row),
+                        },
+                    )
+
+                if method == "POST" and path == "/api/client/plan":
+                    body = _read_json_body(handler)
+                    tier_id = body.get("tierId") or "tier2"
+                    voucher_code = (body.get("voucherCode") or "").strip()
+                    pricing = calculate_plan_pricing(tier_id, voucher_code)
+                    now = utc_now_iso()
+                    current_order = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])["order"]
+                    next_stage = "plan_selected" if current_order < 3 else case_row["stage"]
+                    note = f"Selected {pricing['tier']['name']} (Net payable: R {pricing['net_zar']}.00). Complete payment to connect with your assigned agent."
+
+                    db.execute(
+                        """
+                        UPDATE cases
+                        SET plan_tier = ?, plan_amount_zar = ?, discount_pct = ?, voucher_code = ?, net_amount_zar = ?,
+                            stage = ?, status_note = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            pricing["tier"]["id"],
+                            pricing["gross_zar"],
+                            pricing["discount_pct"],
+                            pricing["voucher_code"],
+                            pricing["net_zar"],
+                            next_stage,
+                            note,
+                            now,
+                            case_row["id"],
+                        ),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                    return _send_json(handler, 200, {"ok": True, "pricing": pricing, "profile": _serialize_case_bundle(db, user, case_row)})
+
+                if method == "POST" and path == "/api/client/checkout/yoco":
+                    body = _read_json_body(handler)
+                    tier_id = body.get("tierId") or case_row.get("plan_tier") or "tier2"
+                    voucher_code = (body.get("voucherCode") if "voucherCode" in body else case_row.get("voucher_code")) or ""
+                    pricing = calculate_plan_pricing(tier_id, voucher_code)
+                    now = utc_now_iso()
+
+                    db.execute(
+                        "UPDATE cases SET plan_tier = ?, plan_amount_zar = ?, discount_pct = ?, voucher_code = ?, net_amount_zar = ?, updated_at = ? WHERE id = ?",
+                        (pricing["tier"]["id"], pricing["gross_zar"], pricing["discount_pct"], pricing["voucher_code"], pricing["net_zar"], now, case_row["id"]),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+
+                    # 100% Hardship Waiver settles immediately
+                    if pricing["net_zar"] == 0:
+                        ref = f"WAIVER-{pricing['voucher_code'] or 'CARE'}"
+                        _complete_payment_and_connect_agent(db, user, case_row, ref, "Waiver Applied", origin)
+                        case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                        return _send_json(
+                            handler,
+                            200,
+                            {
+                                "ok": True,
+                                "settledImmediately": True,
+                                "message": "100% Hardship Fee Waiver applied! Your Faculty Specialist Agent is now connected.",
+                                "profile": _serialize_case_bundle(db, user, case_row),
+                            },
+                        )
+
+                    yoco_cfg = get_yoco_config()
+                    if not yoco_cfg["configured"]:
+                        return _send_json(
+                            handler,
+                            200,
+                            {
+                                "ok": True,
+                                "yocoConfigured": False,
+                                "testCheckoutAvailable": True,
+                                "message": "YOCO_SECRET_KEY is not set in .env yet. Add your sk_test_... / sk_live_... key for live Yoco redirect, or use Test Confirmation below.",
+                                "profile": _serialize_case_bundle(db, user, case_row),
+                            },
+                        )
+
+                    try:
+                        checkout = create_yoco_checkout(
+                            amount_zar=pricing["net_zar"],
+                            case_id=case_row["id"],
+                            ticket_ref=case_row["ticket_ref"],
+                            user_id=user["id"],
+                            tier_id=pricing["tier"]["id"],
+                            plan_name=pricing["tier"]["name"],
+                            base_url=origin,
+                        )
+                    except RuntimeError as exc:
+                        return _send_json(handler, 502, {"ok": False, "error": str(exc)})
+
+                    db.execute(
+                        "UPDATE cases SET payment_status = 'Pending Yoco', yoco_checkout_id = ?, updated_at = ? WHERE id = ?",
+                        (checkout["checkout_id"], now, case_row["id"]),
+                    )
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "yocoConfigured": True,
+                            "checkoutId": checkout["checkout_id"],
+                            "redirectUrl": checkout["redirect_url"],
+                        },
+                    )
+
+                if method == "POST" and path == "/api/client/checkout/confirm":
+                    body = _read_json_body(handler)
+                    yoco_cfg = get_yoco_config()
+                    is_return = bool(body.get("fromYocoSuccess"))
+                    # Allow confirming on return from Yoco successUrl (especially in local dev before webhook tunnel) or test mode
+                    if not is_return and not yoco_cfg["is_test_mode"]:
+                        return _send_json(handler, 403, {"ok": False, "error": "In live Yoco mode, payments are confirmed by Yoco checkout return or webhook."})
+                    if case_row.get("payment_status") not in ("Paid", "Waiver Applied"):
+                        ref = case_row.get("yoco_checkout_id") or f"YOCO-TEST-{case_row['id']}"
+                        _complete_payment_and_connect_agent(db, user, case_row, ref, "Paid", origin)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": "Payment confirmed! Your Faculty Specialist Agent is now connected.",
+                            "profile": _serialize_case_bundle(db, user, case_row),
+                        },
+                    )
+
+                if method == "POST" and path == "/api/client/questions":
+                    body = _read_json_body(handler)
+                    answers_map = body.get("answers") or {}
+                    note = (body.get("note") or "").strip()
+                    qs = _safe_json(case_row.get("agent_questions_json"), [])
+                    for q in qs:
+                        qid = str(q.get("id", ""))
+                        if qid in answers_map:
+                            q["answer"] = str(answers_map[qid]).strip()
+                    now = utc_now_iso()
+                    app = _safe_json(case_row.get("application_json"), {})
+                    updated_letter = draft_appeal_letter(user["full_name"], user["email"], case_row["ticket_ref"], app, qs)
+
+                    current_order = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])["order"]
+                    next_stage = "client_submitted_docs" if current_order < 6 else case_row["stage"]
+                    status_note = "Client submitted follow-up answers and supporting documents. Ready for specialist agent review & final appeal letter drafting."
+
+                    db.execute(
+                        "UPDATE cases SET agent_questions_json = ?, appeal_letter_text = ?, stage = ?, status_note = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps(qs), updated_letter, next_stage, status_note, now, case_row["id"]),
+                    )
+                    msg_text = "Submitted answers to follow-up questions and supporting documents for agent review."
+                    if note:
+                        msg_text += f"\n\nClient note: {note}"
+                    db.execute(
+                        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'client', ?, ?, ?)",
+                        (case_row["id"], user["full_name"], msg_text, now),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": "Your answers and documents have been submitted to your agent! They will now compile your final Appeal Letter and PDF pack.",
+                            "profile": _serialize_case_bundle(db, user, case_row),
+                        },
+                    )
+
+                if method == "POST" and path == "/api/client/messages":
+                    body = _read_json_body(handler)
+                    text = (body.get("body") or body.get("message") or "").strip()
+                    if not text:
+                        return _send_json(handler, 400, {"ok": False, "error": "Message cannot be empty."})
+                    now = utc_now_iso()
+                    db.execute(
+                        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'client', ?, ?, ?)",
+                        (case_row["id"], user["full_name"], text, now),
+                    )
+                    db.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (now, case_row["id"]))
+                    return _send_json(handler, 200, {"ok": True, "profile": _serialize_case_bundle(db, user, case_row)})
+
+                if method == "POST" and path == "/api/client/files":
+                    body = _read_json_body(handler)
+                    filename = (body.get("filename") or "document.pdf").strip()
+                    mime_type = (body.get("mimeType") or "application/pdf").strip()
+                    b64_data = (body.get("contentBase64") or "").strip()
+                    if "," in b64_data and b64_data.startswith("data:"):
+                        b64_data = b64_data.split(",", 1)[1]
+                    try:
+                        raw_bytes = base64.b64decode(b64_data)
+                    except Exception:
+                        return _send_json(handler, 400, {"ok": False, "error": "Invalid base64 file content."})
+                    if not raw_bytes or len(raw_bytes) > MAX_UPLOAD_BYTES:
+                        return _send_json(handler, 400, {"ok": False, "error": "File must be between 1 byte and 5 MB."})
+                    now = utc_now_iso()
+                    db.execute(
+                        """
+                        INSERT INTO case_files (case_id, uploaded_by_role, uploader_name, category, filename, mime_type, size_bytes, file_data, created_at)
+                        VALUES (?, 'client', ?, 'client_upload', ?, ?, ?, ?, ?)
+                        """,
+                        (case_row["id"], user["full_name"], filename, mime_type, len(raw_bytes), raw_bytes, now),
+                    )
+                    db.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (now, case_row["id"]))
+                    return _send_json(handler, 200, {"ok": True, "message": f"Uploaded {filename}.", "profile": _serialize_case_bundle(db, user, case_row)})
+
+                m_file = re.match(r"^/api/client/files/(\d+)$", path)
+                if method == "GET" and m_file:
+                    fid = int(m_file.group(1))
+                    row = db.fetchone("SELECT * FROM case_files WHERE id = ? AND case_id = ?", (fid, case_row["id"]))
+                    if not row:
+                        return _send_json(handler, 404, {"ok": False, "error": "File not found."})
+                    return _send_bytes(handler, 200, bytes(row["file_data"]), row["mime_type"], row["filename"])
+
+                m_pdf = re.match(r"^/api/client/pdf/([a-z-]+)$", path)
+                if method == "GET" and m_pdf:
+                    doc_type = m_pdf.group(1)
+                    if doc_type not in ("case-summary", "appeal-letter", "compiled-pack", "receipt"):
+                        return _send_json(handler, 404, {"ok": False, "error": "Unknown PDF document type."})
+                    app = _safe_json(case_row.get("application_json"), {})
+                    forms = _safe_json(case_row.get("agent_forms_json"), [])
+                    questions = _safe_json(case_row.get("agent_questions_json"), [])
+                    files = db.fetchall("SELECT filename, category, size_bytes FROM case_files WHERE case_id = ? ORDER BY id DESC", (case_row["id"],))
+                    fname, pdf_bytes = generate_case_pdf(doc_type, user, case_row, app, forms, questions, files)
+                    inline = (query.get("inline", ["0"])[0] == "1")
+                    return _send_bytes(handler, 200, pdf_bytes, "application/pdf", fname, inline=inline)
+
+        # ------------------------------------------------------------------
+        # DEDICATED ADMIN PORTAL ENDPOINTS (/api/admin/*)
+        # ------------------------------------------------------------------
+        if method == "POST" and path == "/api/admin/login":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            password = body.get("password") or ""
+            with DBConnection() as db:
+                admin = db.fetchone("SELECT * FROM users WHERE email = ? AND role = 'admin'", (email,))
+                if not admin or not verify_password(password, admin.get("password_hash") or ""):
+                    return _send_json(handler, 401, {"ok": False, "error": "Invalid administrator email or password."})
+            token = create_session_token(admin["id"], admin["email"], "admin")
+            cookie = make_set_cookie_header(ADMIN_COOKIE_NAME, token, secure=is_https)
+            return _send_json(
+                handler,
+                200,
+                {"ok": True, "admin": {"id": admin["id"], "email": admin["email"], "full_name": admin["full_name"]}},
+                cookies=[cookie],
+            )
+
+        if method == "POST" and path == "/api/admin/logout":
+            cookie = make_set_cookie_header(ADMIN_COOKIE_NAME, "", max_age=0, secure=is_https)
+            return _send_json(handler, 200, {"ok": True}, cookies=[cookie])
+
+        if method == "GET" and path == "/api/admin/me":
+            with DBConnection() as db:
+                admin = _get_session_user(handler, db, "admin")
+                if not admin:
+                    return _send_json(handler, 200, {"ok": True, "authenticated": False, "admin": None, "config": get_public_config(), "stages": STAGES})
+                return _send_json(handler, 200, {"ok": True, "authenticated": True, "admin": admin, "config": get_public_config(), "stages": STAGES})
+
+        if path.startswith("/api/admin/"):
+            with DBConnection() as db:
+                admin = _get_session_user(handler, db, "admin")
+                if not admin:
+                    return _send_json(handler, 401, {"ok": False, "error": "Administrator login required."})
+
+                if method == "GET" and path == "/api/admin/clients":
+                    rows = db.fetchall(
+                        """
+                        SELECT u.id AS user_id, u.email, u.full_name, u.auth_provider, u.email_verified,
+                               u.preferred_faculty, u.phone, u.created_at AS user_created_at,
+                               c.id AS case_id, c.ticket_ref, c.stage, c.status_note,
+                               c.assigned_agent_name, c.assigned_desk, c.application_json,
+                               c.plan_tier, c.net_amount_zar, c.payment_status, c.payment_ref,
+                               c.final_ready_at, c.updated_at
+                        FROM users u
+                        LEFT JOIN cases c ON c.user_id = u.id
+                        WHERE u.role = 'client'
+                        ORDER BY c.updated_at DESC, u.id DESC
+                        """
+                    )
+                    clients = []
+                    stats = {"total": 0, "verified": 0, "paid": 0, "in_review": 0, "final_ready": 0, "revenue_zar": 0}
+                    for r in rows:
+                        if not r.get("case_id"):
+                            u_obj = db.fetchone("SELECT * FROM users WHERE id = ?", (r["user_id"],))
+                            c_obj = _ensure_case_for_client(db, u_obj)
+                            r["case_id"] = c_obj["id"]
+                            r["ticket_ref"] = c_obj["ticket_ref"]
+                            r["stage"] = c_obj["stage"]
+                            r["assigned_agent_name"] = c_obj["assigned_agent_name"]
+                            r["assigned_desk"] = c_obj["assigned_desk"]
+                            r["application_json"] = c_obj["application_json"]
+                            r["payment_status"] = c_obj["payment_status"]
+                            r["net_amount_zar"] = c_obj["net_amount_zar"]
+                            r["updated_at"] = c_obj["updated_at"]
+                        app = _safe_json(r.get("application_json"), {})
+                        diag = build_case_diagnostic(r["full_name"], app)
+                        st = STAGE_BY_KEY.get(r.get("stage"), STAGES[0])
+                        is_paid = r.get("payment_status") in ("Paid", "Waiver Applied")
+                        stats["total"] += 1
+                        if r.get("email_verified"):
+                            stats["verified"] += 1
+                        if is_paid:
+                            stats["paid"] += 1
+                            if r.get("payment_status") == "Paid":
+                                stats["revenue_zar"] += int(r.get("net_amount_zar") or 0)
+                        if r.get("stage") in ("payment_confirmed", "agent_gathering", "client_submitted_docs", "drafting_appeal"):
+                            stats["in_review"] += 1
+                        if r.get("stage") == "final_ready":
+                            stats["final_ready"] += 1
+                        clients.append({
+                            "case_id": r["case_id"],
+                            "user_id": r["user_id"],
+                            "ticket_ref": r["ticket_ref"],
+                            "full_name": r["full_name"],
+                            "email": r["email"],
+                            "phone": r.get("phone") or "",
+                            "auth_provider": r.get("auth_provider") or "email",
+                            "email_verified": bool(r.get("email_verified")),
+                            "faculty": diag["faculty_key"],
+                            "faculty_name": diag["faculty_name"],
+                            "sims_code": diag["code"],
+                            "cutoff": diag["cutoff"],
+                            "readiness_score": diag["readiness_score"],
+                            "stage": r.get("stage") or "account_created",
+                            "stage_order": st["order"],
+                            "stage_label": st["label"],
+                            "assigned_agent_name": r.get("assigned_agent_name") or diag["lead_agent"],
+                            "plan_tier": r.get("plan_tier") or "",
+                            "net_amount_zar": int(r.get("net_amount_zar") or 0),
+                            "payment_status": r.get("payment_status") or "Unpaid",
+                            "updated_at": r.get("updated_at") or r.get("user_created_at"),
+                        })
+                    return _send_json(handler, 200, {"ok": True, "stats": stats, "clients": clients, "stages": STAGES, "config": get_public_config()})
+
+                m_cid = re.match(r"^/api/admin/clients/(\d+)$", path)
+                if method == "GET" and m_cid:
+                    cid = int(m_cid.group(1))
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    return _send_json(handler, 200, {"ok": True, "profile": _serialize_case_bundle(db, user, case_row, include_admin_emails=True)})
+
+                m_stage = re.match(r"^/api/admin/clients/(\d+)/stage$", path)
+                if method == "POST" and m_stage:
+                    cid = int(m_stage.group(1))
+                    body = _read_json_body(handler)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    new_stage = body.get("stage") or case_row["stage"]
+                    if new_stage not in STAGE_BY_KEY:
+                        return _send_json(handler, 400, {"ok": False, "error": "Invalid stage key."})
+                    note = (body.get("statusNote") or "").strip() or STAGE_BY_KEY[new_stage]["desc"]
+                    agent_name = (body.get("assignedAgentName") or case_row.get("assigned_agent_name") or "").strip()
+                    pay_status = body.get("paymentStatus") or case_row.get("payment_status")
+                    now = utc_now_iso()
+
+                    db.execute(
+                        "UPDATE cases SET stage = ?, status_note = ?, assigned_agent_name = ?, payment_status = ?, updated_at = ? WHERE id = ?",
+                        (new_stage, note, agent_name, pay_status, now, cid),
+                    )
+                    db.execute(
+                        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'admin', ?, ?, ?)",
+                        (cid, admin["full_name"], f"Status updated to [{STAGE_BY_KEY[new_stage]['label']}]: {note}", now),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    return _send_json(handler, 200, {"ok": True, "message": "Client status updated.", "profile": _serialize_case_bundle(db, user, case_row)})
+
+                m_contact = re.match(r"^/api/admin/clients/(\d+)/contact$", path)
+                if method == "POST" and m_contact:
+                    cid = int(m_contact.group(1))
+                    body = _read_json_body(handler)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    forms = body.get("forms") if isinstance(body.get("forms"), list) else _safe_json(case_row.get("agent_forms_json"), [])
+                    questions = body.get("questions") if isinstance(body.get("questions"), list) else _safe_json(case_row.get("agent_questions_json"), [])
+                    agent_msg = (body.get("message") or "Please complete the attached forms, gather your supporting documents, and answer the follow-up questions in your profile.").strip()
+                    agent_name = (body.get("assignedAgentName") or case_row.get("assigned_agent_name") or admin["full_name"]).strip()
+                    now = utc_now_iso()
+
+                    db.execute(
+                        """
+                        UPDATE cases
+                        SET stage = 'agent_gathering', status_note = ?, assigned_agent_name = ?,
+                            agent_forms_json = ?, agent_questions_json = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (f"{agent_name} contacted you with required forms, document checklist & follow-up questions.", agent_name, json.dumps(forms), json.dumps(questions), now, cid),
+                    )
+                    db.execute(
+                        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'agent', ?, ?, ?)",
+                        (cid, agent_name, agent_msg, now),
+                    )
+                    email_res = send_agent_contact_email(
+                        db, user["email"], user["full_name"], case_row["ticket_ref"], agent_name, agent_msg, forms, questions, user["id"], cid, origin
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": "Forms, document checklist & follow-up questions dispatched to the client.",
+                            "emailDelivery": email_res["delivery_status"],
+                            "profile": _serialize_case_bundle(db, user, case_row),
+                        },
+                    )
+
+                m_letter = re.match(r"^/api/admin/clients/(\d+)/letter$", path)
+                if method == "POST" and m_letter:
+                    cid = int(m_letter.group(1))
+                    body = _read_json_body(handler)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    letter_text = body.get("appealLetterText") or ""
+                    instructions_text = body.get("compiledInstructionsText") or case_row.get("compiled_instructions_text") or ""
+                    now = utc_now_iso()
+
+                    current_order = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])["order"]
+                    next_stage = "drafting_appeal" if current_order < 7 else case_row["stage"]
+                    db.execute(
+                        "UPDATE cases SET appeal_letter_text = ?, compiled_instructions_text = ?, stage = ?, status_note = ?, updated_at = ? WHERE id = ?",
+                        (letter_text, instructions_text, next_stage, "Agent saved draft Appeal Letter & compiled submission instructions.", now, cid),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    return _send_json(handler, 200, {"ok": True, "message": "Appeal letter & instructions saved.", "profile": _serialize_case_bundle(db, user, case_row)})
+
+                m_pub = re.match(r"^/api/admin/clients/(\d+)/publish-final$", path)
+                if method == "POST" and m_pub:
+                    cid = int(m_pub.group(1))
+                    body = _read_json_body(handler)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    app = _safe_json(case_row.get("application_json"), {})
+                    forms = _safe_json(case_row.get("agent_forms_json"), [])
+                    questions = _safe_json(case_row.get("agent_questions_json"), [])
+                    diag = build_case_diagnostic(user["full_name"], app)
+                    now = utc_now_iso()
+
+                    letter_text = (body.get("appealLetterText") or case_row.get("appeal_letter_text") or "").strip()
+                    if not letter_text:
+                        letter_text = draft_appeal_letter(user["full_name"], user["email"], case_row["ticket_ref"], app, questions)
+                    instructions_text = (body.get("compiledInstructionsText") or case_row.get("compiled_instructions_text") or "").strip()
+                    if not instructions_text:
+                        instructions_text = default_submission_instructions(user["full_name"], case_row["ticket_ref"], app)
+
+                    status_note = f"Final Appeal Letter and Compiled Application Pack PDF produced! Please download and submit on Wits Student Self-Service before {diag['cutoff']}."
+                    db.execute(
+                        """
+                        UPDATE cases
+                        SET appeal_letter_text = ?, compiled_instructions_text = ?, stage = 'final_ready',
+                            status_note = ?, final_ready_at = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (letter_text, instructions_text, status_note, now, now, cid),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    files = db.fetchall("SELECT filename, category, size_bytes FROM case_files WHERE case_id = ? ORDER BY id DESC", (cid,))
+                    pdf_name, pdf_bytes = generate_case_pdf("compiled-pack", user, case_row, app, forms, questions, files)
+
+                    db.execute(
+                        "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'agent', ?, ?, ?)",
+                        (cid, case_row.get("assigned_agent_name") or admin["full_name"], status_note, now),
+                    )
+                    email_res = send_final_package_email(
+                        db=db,
+                        to_email=user["email"],
+                        full_name=user["full_name"],
+                        ticket_ref=case_row["ticket_ref"],
+                        agent_name=case_row.get("assigned_agent_name") or diag["lead_agent"],
+                        cutoff=diag["cutoff"],
+                        pdf_filename=pdf_name,
+                        pdf_bytes=pdf_bytes,
+                        user_id=user["id"],
+                        case_id=cid,
+                        base_url=origin,
+                    )
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": f"Final Submission PDF Pack ({pdf_name}) published and emailed to {user['email']}!",
+                            "emailDelivery": email_res["delivery_status"],
+                            "profile": _serialize_case_bundle(db, user, case_row),
+                        },
+                    )
+
+                m_admin_upload = re.match(r"^/api/admin/clients/(\d+)/files$", path)
+                if method == "POST" and m_admin_upload:
+                    cid = int(m_admin_upload.group(1))
+                    body = _read_json_body(handler)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    filename = (body.get("filename") or "agent_form.pdf").strip()
+                    mime_type = (body.get("mimeType") or "application/pdf").strip()
+                    category = body.get("category") or "agent_form"
+                    b64_data = (body.get("contentBase64") or "").strip()
+                    if "," in b64_data and b64_data.startswith("data:"):
+                        b64_data = b64_data.split(",", 1)[1]
+                    try:
+                        raw_bytes = base64.b64decode(b64_data)
+                    except Exception:
+                        return _send_json(handler, 400, {"ok": False, "error": "Invalid base64 file content."})
+                    if not raw_bytes or len(raw_bytes) > MAX_UPLOAD_BYTES:
+                        return _send_json(handler, 400, {"ok": False, "error": "File must be between 1 byte and 5 MB."})
+                    now = utc_now_iso()
+                    db.execute(
+                        """
+                        INSERT INTO case_files (case_id, uploaded_by_role, uploader_name, category, filename, mime_type, size_bytes, file_data, created_at)
+                        VALUES (?, 'admin', ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (cid, admin["full_name"], category, filename, mime_type, len(raw_bytes), raw_bytes, now),
+                    )
+                    db.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (now, cid))
+                    return _send_json(handler, 200, {"ok": True, "message": f"Attached {filename} to client profile.", "profile": _serialize_case_bundle(db, user, case_row)})
+
+                m_admin_pdf = re.match(r"^/api/admin/clients/(\d+)/pdf/([a-z-]+)$", path)
+                if method == "GET" and m_admin_pdf:
+                    cid = int(m_admin_pdf.group(1))
+                    doc_type = m_admin_pdf.group(2)
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (cid,))
+                    if not case_row:
+                        return _send_json(handler, 404, {"ok": False, "error": "Client case not found."})
+                    user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
+                    app = _safe_json(case_row.get("application_json"), {})
+                    forms = _safe_json(case_row.get("agent_forms_json"), [])
+                    questions = _safe_json(case_row.get("agent_questions_json"), [])
+                    files = db.fetchall("SELECT filename, category, size_bytes FROM case_files WHERE case_id = ? ORDER BY id DESC", (cid,))
+                    fname, pdf_bytes = generate_case_pdf(doc_type, user, case_row, app, forms, questions, files)
+                    inline = (query.get("inline", ["0"])[0] == "1")
+                    return _send_bytes(handler, 200, pdf_bytes, "application/pdf", fname, inline=inline)
+
+                m_admin_file = re.match(r"^/api/admin/files/(\d+)$", path)
+                if method == "GET" and m_admin_file:
+                    fid = int(m_admin_file.group(1))
+                    row = db.fetchone("SELECT * FROM case_files WHERE id = ?", (fid,))
+                    if not row:
+                        return _send_json(handler, 404, {"ok": False, "error": "File not found."})
+                    return _send_bytes(handler, 200, bytes(row["file_data"]), row["mime_type"], row["filename"])
+
+        return _send_json(handler, 404, {"ok": False, "error": f"Endpoint not found: {method} {path}"})
+    except ValueError as ve:
+        return _send_json(handler, 400, {"ok": False, "error": str(ve)})
+    except Exception as exc:
+        return _send_json(handler, 500, {"ok": False, "error": f"Server error: {exc}"})

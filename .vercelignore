@@ -1,0 +1,10 @@
+.env
+.env.local
+data/
+__pycache__/
+*.pyc
+dev-server.py
+start-dev.ps1
+start-dev.bat
+wits_academic_exclusion_help_desk_independent_readmissions_wrc_advisory.html
+DEPLOYMENT_CHECKLIST.md

@@ -1,0 +1,12 @@
+# Secrets & Local State
+.env
+.env.local
+data/
+__pycache__/
+backend/__pycache__/
+api/__pycache__/
+*.pyc
+*.pyo
+.vercel/
+.DS_Store
+Thumbs.db

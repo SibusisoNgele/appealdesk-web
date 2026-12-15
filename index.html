@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Appeal Desk (appealdesk.co.za) | Independent Wits Readmissions &amp; WRC Advisory</title>
+  <meta name="description" content="Independent South African student readmissions and academic exclusion appeal advisory for Wits WRC-1 and WRC-2 applications, Faculty specialist consultations, and compiled submission packs." />
+  <link rel="canonical" href="https://appealdesk.co.za/" />
+  <link rel="icon" type="image/png" href="assets/images/logo.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://appealdesk.co.za/" />
+  <meta property="og:title" content="Academic Appeal Desk | Structured Academic Exclusion Appeals" />
+  <meta property="og:description" content="Faculty-matched readmissions advisory grounded in Senate General Rule G, 2026 Faculty Rules, and 2026–2027 WRC-1 &amp; WRC-2 procedures." />
+  <meta property="og:image" content="https://appealdesk.co.za/assets/images/great-hall-main.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col soothing-site-bg">
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] pointer-events-none space-y-2"></div>
+
+  <!-- Institutional Top Utility Bar -->
+  <div class="wits-utility-bar text-white text-xs sm:text-[13px] no-print">
+    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <span class="font-medium text-slate-200">Braamfontein &amp; Parktown Campuses, Johannesburg</span>
+        <span class="text-sky-300/70 hidden sm:inline">|</span>
+        <span class="font-semibold text-sky-200 hidden sm:inline">2026/2027 Readmissions Cycle</span>
+      </div>
+      <div class="flex items-center gap-3.5 text-slate-200">
+        <span>POPIA Compliant</span>
+        <span class="text-slate-400">|</span>
+        <span>Wits Crisis Line: <strong class="font-semibold text-white">0800 111 331</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Institutional Masthead & Full-Width Enlarged Navigation -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 no-print shadow-[0_2px_10px_rgba(0,40,85,0.05)]">
+    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12">
+      <div class="py-4 flex items-center justify-between gap-6 border-b border-slate-100">
+        <!-- Enlarged Independent Corporate Logo Lockup -->
+        <button type="button" onclick="switchMode('home')" aria-label="Go to Help-Desk Home" class="flex items-center gap-3 text-left group shrink-0">
+          <img
+            src="assets/images/logo.png"
+            alt="Academic Appeal Desk - Student Readmissions Advisory"
+            class="h-12 sm:h-[58px] w-auto max-w-full shrink-0 object-contain"
+          />
+        </button>
+
+        <!-- Enlarged Right Institutional Cutoffs & Document Library Summary -->
+        <div class="hidden md:flex items-center gap-8">
+          <div>
+            <div class="text-xs font-medium text-slate-500">Normal WRC-1 Cutoffs</div>
+            <div class="text-sm sm:text-[15.5px] font-bold wits-navy-text tabular-nums mt-0.5">02 – 06 January 2027 (24:00)</div>
+          </div>
+          <div class="border-l border-slate-200 pl-8">
+            <div class="text-xs font-medium text-slate-500">Document Library</div>
+            <button type="button" onclick="openDocumentsCategory('all')" class="text-sm sm:text-[15.5px] font-bold wits-navy-text hover:text-[#0d4785] hover:underline mt-0.5 inline-flex items-center gap-1">
+              <span>16 Official PDFs &amp; Templates &rarr;</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Enlarged Full-Width Single-Row Navigation Bar -->
+      <nav aria-label="Help-Desk Primary Navigation" class="flex items-center justify-between gap-1 sm:gap-2 -mb-px relative overflow-x-auto md:overflow-visible no-scrollbar">
+        <div class="flex items-center gap-1 sm:gap-2 lg:gap-3">
+          <button id="btnModeHome" type="button" onclick="switchMode('home')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <i data-lucide="home" class="w-[18px] h-[18px] shrink-0"></i>
+            <span>Home</span>
+          </button>
+
+          <!-- ABOUT Dropdown -->
+          <div class="relative shrink-0" onmouseenter="openNavDropdownHover('about')" onmouseleave="closeNavDropdownHover('about')">
+            <button id="btnModeAbout" type="button" onclick="toggleNavDropdown('about', event)" aria-expanded="false" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap nav-tab-inactive transition tap-target inline-flex items-center gap-2">
+              <i data-lucide="info" class="w-[18px] h-[18px] shrink-0"></i>
+              <span>About</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 opacity-75 shrink-0"></i>
+            </button>
+            <div id="navDropdownAbout" class="hidden absolute left-0 top-full w-80 corp-dropdown-panel z-50 py-1.5">
+              <button type="button" onclick="openAboutSection('overview')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
+                <div class="text-sm font-semibold wits-navy-text">About Academic Appeal Desk</div>
+                <div class="text-xs text-slate-500 mt-0.5">Vision, mission, values &amp; pillars of delivery</div>
+              </button>
+              <button type="button" onclick="openAboutSection('desks')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
+                <div class="text-sm font-semibold wits-navy-text">Faculty Specialist Desks</div>
+                <div class="text-xs text-slate-500 mt-0.5">CLM, EBE, Health Sciences, Humanities &amp; Science</div>
+              </button>
+              <div class="px-4 py-3 hover:bg-slate-50 transition border-b border-slate-100">
+                <button id="btnModeProcess" type="button" onclick="switchMode('process')" class="w-full text-left text-sm font-semibold wits-navy-text block">Appeal Process</button>
+                <div onclick="switchMode('process')" class="text-xs text-slate-500 mt-0.5 cursor-pointer">5-stage WRC-1, WRC-2 &amp; N+2 progression rules</div>
+              </div>
+              <button type="button" onclick="openAboutSection('governance')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block">
+                <div class="text-sm font-semibold wits-navy-text">Governance, Ethics &amp; POPIA</div>
+                <div class="text-xs text-slate-500 mt-0.5">Confidentiality, medical privacy &amp; representation rules</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- DOCUMENTS Dropdown -->
+          <div class="relative shrink-0" onmouseenter="openNavDropdownHover('documents')" onmouseleave="closeNavDropdownHover('documents')">
+            <button id="btnModeDocuments" type="button" onclick="toggleNavDropdown('documents', event)" aria-expanded="false" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap nav-tab-inactive transition tap-target inline-flex items-center gap-2">
+              <i data-lucide="folder-open" class="w-[18px] h-[18px] shrink-0"></i>
+              <span>Documents</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 opacity-75 shrink-0"></i>
+            </button>
+            <div id="navDropdownDocuments" class="hidden absolute left-0 top-full w-80 corp-dropdown-panel z-50 py-1.5">
+              <button type="button" onclick="openDocumentsCategory('all')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-semibold wits-navy-text">All Regulatory &amp; Appeal Documents</span>
+                  <span class="text-xs font-semibold px-1.5 py-0.5 bg-slate-100 wits-navy-text tabular-nums">16</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-0.5">Complete repository with real A4 cover pages</div>
+              </button>
+              <button type="button" onclick="openDocumentsCategory('faculty_rules')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
+                <div class="text-sm font-semibold wits-navy-text">1. Faculty Rules &amp; Syllabuses (2026)</div>
+                <div class="text-xs text-slate-500 mt-0.5">Official CLM, EBE, Health Sci, Humanities, Edu &amp; Science PDFs</div>
+              </button>
+              <button type="button" onclick="openDocumentsCategory('wrc_booklets')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
+                <div class="text-sm font-semibold wits-navy-text">2. WRC Procedures &amp; Key Dates (2026/27)</div>
+                <div class="text-xs text-slate-500 mt-0.5">Master WRC Booklet, Normal &amp; Deferred Dates schedules</div>
+              </button>
+              <button type="button" onclick="openDocumentsCategory('forms_senate')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
+                <div class="text-sm font-semibold wits-navy-text">3. Mandatory Forms &amp; Senate Rules</div>
+                <div class="text-xs text-slate-500 mt-0.5">2026–2027 University Health Form, Rule G &amp; Exclusion Codes</div>
+              </button>
+              <button type="button" onclick="openDocumentsCategory('templates')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block">
+                <div class="text-sm font-semibold wits-navy-text">4. Appeal Templates &amp; Checklists</div>
+                <div class="text-xs text-slate-500 mt-0.5">Downloadable motivational letter, N+2 &amp; WRC-2 prep PDFs</div>
+              </button>
+            </div>
+          </div>
+
+          <button id="btnModeDeadlines" type="button" onclick="switchMode('deadlines')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <i data-lucide="calendar" class="w-[18px] h-[18px] shrink-0"></i>
+            <span>Deadlines</span>
+          </button>
+          <button id="btnModeStudent" type="button" onclick="switchMode('student')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <i data-lucide="file-text" class="w-[18px] h-[18px] shrink-0"></i>
+            <span>Guided Appeal</span>
+          </button>
+          <button id="btnModeTrack" type="button" onclick="switchMode('track')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <i data-lucide="check-square" class="w-[18px] h-[18px] shrink-0"></i>
+            <span>Track &amp; Billing</span>
+          </button>
+        </div>
+
+        <button id="btnHeaderAccount" type="button" onclick="switchMode('student')" class="hidden xl:inline-flex items-center gap-2 btn-corp-primary px-4 py-2 text-sm font-semibold whitespace-nowrap shrink-0 my-1.5 shadow-sm">
+          <span>Client Sign In / Start</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Full-Bleed Home Hero Mount (flush beneath header, zero horizontal overflow) -->
+  <div id="homeHeroFullBleed"></div>
+
+  <!-- Main Student Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-12 py-8 sm:py-10">
+
+    <!-- 1. HOME PAGE VIEW -->
+    <div id="homeView" class="space-y-10"></div>
+
+    <!-- 1B. USAF-STYLE ABOUT VIEW -->
+    <div id="aboutView" class="hidden space-y-6"></div>
+
+    <!-- 1C. USAF-STYLE ORGANISED DOCUMENTS REPOSITORY VIEW -->
+    <div id="documentsView" class="hidden space-y-6"></div>
+
+    <!-- 2. DEADLINES VIEW -->
+    <div id="deadlinesView" class="hidden space-y-6"></div>
+
+    <!-- 3. APPEAL PROCESS VIEW -->
+    <div id="processView" class="hidden space-y-6"></div>
+
+    <!-- 4. STUDENT GUIDED APPEAL SUBMISSION FLOW -->
+    <div id="studentView" class="hidden space-y-6">
+      <nav aria-label="Student Appeal Steps" class="grid grid-cols-2 sm:grid-cols-4 gap-3 no-print" id="studentStepper"></nav>
+      <div id="studentConsultantBanner" class="hidden"></div>
+      <div id="studentStepContent" class="space-y-6"></div>
+
+      <div class="corp-panel p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+        <button id="btnPrevStep" type="button" onclick="changeStep(-1)" class="btn-corp-neutral px-4 py-2.5 text-xs sm:text-sm font-semibold tap-target">
+          Previous Step
+        </button>
+        <div class="text-xs text-slate-500 font-semibold uppercase tracking-wider" id="stepStatusIndicator">Step 1 of 4</div>
+        <button id="btnNextStep" type="button" onclick="changeStep(1)" class="btn-corp-primary px-5 py-2.5 text-xs sm:text-sm font-semibold tap-target">
+          Next: Extenuating Circumstances
+        </button>
+      </div>
+    </div>
+
+    <!-- 5. APPLICATION TRACKER & STUDENT BILLING VIEW -->
+    <div id="trackView" class="hidden space-y-6"></div>
+
+    <!-- 6. FACULTY EXPERT / CONSULTANT & WRC-2 PREP VIEW -->
+    <div id="consultantView" class="hidden space-y-6">
+      <div id="consultantContent"></div>
+    </div>
+
+  </main>
+
+  <!-- Corporate Institutional Footer -->
+  <footer class="bg-white border-t-2 border-[#002855] mt-14 py-8 text-xs text-slate-600 no-print">
+    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+        <img src="assets/images/logo.png" alt="Academic Appeal Desk - Student Readmissions Advisory" class="h-9 w-auto max-w-full shrink-0 object-contain" />
+        <div class="sm:border-l sm:border-slate-200 sm:pl-4">
+          <p class="text-slate-500">Independent Student Readmissions Advisory &bull; Grounded in 2026 Faculty Rules, Senate General Rule G &amp; 2026–2027 WRC Procedures. Not affiliated with University central administration.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+        <span>POPIA Act 4 of 2013 Compliant</span>
+        <span class="text-slate-300">|</span>
+        <span>Confidential Medical Privacy (Sec 3.5 &amp; 5.4)</span>
+        <span class="text-slate-300">|</span>
+        <a href="/admin" class="font-semibold wits-navy-text hover:underline">Admin Portal &rarr;</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/data-policy.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/data-wrc.js"></script>
+  <script src="js/infographics.js"></script>
+  <script src="js/views-public.js"></script>
+  <script src="js/views-student.js"></script>
+  <script src="js/views-consultant.js"></script>
+  <script src="js/portal.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
