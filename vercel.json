@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "{index.html,admin.html,robots.txt,sitemap.xml,css/**,js/**,assets/**}"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
@@ -20,11 +25,11 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/api/$1"
     },
     {
       "source": "/backend/(.*)",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/backend/$1"
     },
     {
       "source": "/admin",
@@ -33,6 +38,10 @@
     {
       "source": "/admin/",
       "destination": "/admin.html"
+    },
+    {
+      "source": "/",
+      "destination": "/index.html"
     }
   ]
 }

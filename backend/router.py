@@ -1,8 +1,9 @@
 import base64
 import json
+import mimetypes
 import re
 from typing import Any, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from backend.auth import (
     ADMIN_COOKIE_NAME,
@@ -31,7 +32,7 @@ from backend.case_engine import (
     draft_appeal_letter,
     generate_ticket_ref,
 )
-from backend.config import get_gmail_config, get_public_config, get_yoco_config
+from backend.config import ROOT_DIR, get_gmail_config, get_public_config, get_yoco_config
 from backend.db import DBConnection, ensure_initialized, utc_now_iso
 from backend.mailer import (
     send_agent_contact_email,
@@ -306,12 +307,54 @@ def _complete_payment_and_connect_agent(
     return email_info
 
 
+_PUBLIC_STATIC_FILES = {"index.html", "admin.html", "robots.txt", "sitemap.xml"}
+_PUBLIC_STATIC_DIRS = ("css/", "js/", "assets/")
+
+
+def _try_serve_static_on_vercel(handler, path: str) -> bool:
+    """Safely serve public frontend files if Vercel routes root/static paths into api/index.py."""
+    rel = unquote(path.lstrip("/"))
+    if rel == "":
+        rel = "index.html"
+    elif rel == "admin":
+        rel = "admin.html"
+
+    allowed = (rel in _PUBLIC_STATIC_FILES) or any(rel.startswith(p) for p in _PUBLIC_STATIC_DIRS)
+    if not allowed or ".." in rel:
+        return False
+
+    target = (ROOT_DIR / rel).resolve()
+    root_resolved = ROOT_DIR.resolve()
+    if not target.is_file():
+        return False
+    try:
+        target.relative_to(root_resolved)
+    except ValueError:
+        return False
+
+    ctype, _ = mimetypes.guess_type(str(target))
+    if not ctype:
+        ctype = "application/octet-stream"
+    if ctype.startswith("text/") or ctype in ("application/javascript", "application/json", "image/svg+xml"):
+        ctype = f"{ctype}; charset=utf-8"
+
+    data = target.read_bytes()
+    handler.send_response(200)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Cache-Control", "public, max-age=60" if rel.startswith("assets/") else "no-cache")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
 def handle_api_request(handler, method: str) -> None:
     """Unified HTTP API router shared by local dev-server.py and Vercel api/index.py."""
     ensure_initialized()
     parsed = urlparse(handler.path)
-    path = parsed.path.rstrip("/") or "/"
     query = parse_qs(parsed.query)
+    raw_path = (query.get("__path") or [parsed.path])[0]
+    path = raw_path.rstrip("/") or "/"
     origin = _get_origin(handler.headers)
     is_https = _is_https(handler.headers)
 
@@ -319,6 +362,11 @@ def handle_api_request(handler, method: str) -> None:
         # Block any direct /backend/* requests on Vercel
         if path.startswith("/backend"):
             return _send_json(handler, 403, {"ok": False, "error": "Forbidden"})
+
+        # Serve public frontend pages/assets safely if routed into api/index.py on Vercel
+        if method == "GET" and not path.startswith("/api"):
+            if _try_serve_static_on_vercel(handler, path):
+                return
 
         # ------------------------------------------------------------------
         # PUBLIC HEALTH & CONFIG
