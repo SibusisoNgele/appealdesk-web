@@ -1,6 +1,6 @@
 """
 Pure-Python Multi-Page Branded A4 PDF 1.4 Generator.
-Zero external binaries or native extensions — works identically on Windows Python 3.15
+Zero external binaries or native extensions, working identically on Windows Python 3.15
 and Vercel Python Serverless Functions.
 """
 

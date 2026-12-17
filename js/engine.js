@@ -303,7 +303,8 @@ function generateMotivationalLetter(c) {
     ? `\nRESPONSE TO WRC-1 REFUSAL REASONS (WRC BOOKLET SECTION 3.8 & 4.10)\nIn response to the specific concerns noted by WRC-1 ("${c.wrc1RefusalReason.trim()}"), I have rectified the evidentiary record in full and attached complete, independently verifiable substantiation as indexed below.\n`
     : '';
 
-  return `15 December 2026
+  const todayLabel = new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `${todayLabel}
 
 ${targetCommittee}
 ${fac.name}

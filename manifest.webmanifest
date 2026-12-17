@@ -1,0 +1,18 @@
+{
+  "name": "Academic Appeal Desk — Wits Appeal Help",
+  "short_name": "Appeal Desk",
+  "description": "Independent Wits academic exclusion & readmission appeal support matched to Faculty specialists.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fbff",
+  "theme_color": "#002855",
+  "icons": [
+    {
+      "src": "assets/images/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

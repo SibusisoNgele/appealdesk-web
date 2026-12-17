@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 import urllib.error
@@ -47,9 +48,14 @@ def generate_otp() -> tuple[str, str, str]:
     return code, code_hash, expires_at
 
 
+def normalize_otp_input(code: str) -> str:
+    return re.sub(r"[\s\-]+", "", (code or "").strip())
+
+
 def hash_otp(code: str) -> str:
     secret = get_app_secret().encode("utf-8")
-    return hmac.new(secret, code.strip().encode("utf-8"), hashlib.sha256).hexdigest()
+    clean = normalize_otp_input(code)
+    return hmac.new(secret, clean.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def is_otp_expired(expires_at_iso: str) -> bool:
@@ -143,10 +149,20 @@ def verify_google_id_token(id_token: str) -> dict:
         raise ValueError(f"Could not reach Google verification service: {e}") from e
 
     aud = info.get("aud", "")
+    iss = info.get("iss", "")
     if aud != client_id:
-        raise ValueError("Google token audience does not match configured GOOGLE_CLIENT_ID.")
+        raise ValueError("Google sign-in Client ID mismatch. Please check GOOGLE_CLIENT_ID.")
+    if iss and iss not in ("accounts.google.com", "https://accounts.google.com"):
+        raise ValueError("Invalid Google token issuer.")
+    try:
+        if int(info.get("exp", 0)) < int(time.time()):
+            raise ValueError("Google sign-in token expired. Please try again.")
+    except ValueError:
+        raise
+    except Exception:
+        pass
     if str(info.get("email_verified", "")).lower() != "true":
-        raise ValueError("Google account email is not verified.")
+        raise ValueError("Your Google account email is not verified.")
     email = (info.get("email") or "").strip().lower()
     if not email:
         raise ValueError("Google token did not include an email address.")

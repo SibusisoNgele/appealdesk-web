@@ -1,10 +1,14 @@
+import base64
 import html
+import json
 import smtplib
 import ssl
+import urllib.error
+import urllib.request
 from email.message import EmailMessage
 from typing import Optional
 
-from backend.config import get_base_url, get_gmail_config
+from backend.config import get_base_url, get_mail_config
 from backend.db import DBConnection, utc_now_iso
 
 
@@ -55,17 +59,64 @@ def send_email(
     attachment_name: str = "",
     attachment_bytes: Optional[bytes] = None,
 ) -> dict:
-    """Send real email via Gmail SMTP when configured, and always log into email_logs."""
-    cfg = get_gmail_config()
-    delivery_status = "local_preview"
+    """Send real email via Resend HTTPS API or SMTP (Gmail / custom domain), and log into email_logs."""
+    cfg = get_mail_config()
+    delivery_status = "not_configured"
     error_message = ""
 
-    if cfg["configured"]:
+    if cfg["provider"] == "resend" and cfg["resend_api_key"]:
+        try:
+            payload: dict = {
+                "from": f"{cfg['from_name']} <{cfg['from_email']}>",
+                "to": [to_email],
+                "subject": subject,
+                "html": body_html,
+                "text": body_text,
+            }
+            if cfg.get("reply_to"):
+                payload["reply_to"] = cfg["reply_to"]
+            if attachment_bytes and attachment_name:
+                payload["attachments"] = [
+                    {
+                        "filename": attachment_name,
+                        "content": base64.b64encode(attachment_bytes).decode("ascii"),
+                    }
+                ]
+            req = urllib.request.Request(
+                "https://api.resend.com/emails",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {cfg['resend_api_key']}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": "AppealDesk/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                if 200 <= resp.status < 300:
+                    delivery_status = "sent_resend"
+                else:
+                    delivery_status = "failed"
+                    error_message = f"Resend HTTP {resp.status}"
+        except urllib.error.HTTPError as exc:
+            delivery_status = "failed"
+            try:
+                error_message = exc.read().decode("utf-8", errors="ignore")[:300]
+            except Exception:
+                error_message = str(exc)
+        except Exception as exc:
+            delivery_status = "failed"
+            error_message = str(exc)
+
+    elif cfg["provider"] == "smtp" and cfg["configured"]:
         try:
             msg = EmailMessage()
             msg["Subject"] = subject
             msg["From"] = f"{cfg['from_name']} <{cfg['from_email']}>"
             msg["To"] = to_email
+            if cfg.get("reply_to"):
+                msg["Reply-To"] = cfg["reply_to"]
             msg.set_content(body_text)
             msg.add_alternative(body_html, subtype="html")
             if attachment_bytes and attachment_name:
@@ -77,22 +128,25 @@ def send_email(
                 )
 
             context = ssl.create_default_context()
-            if int(cfg["port"]) == 587:
-                with smtplib.SMTP(cfg["host"], 587, timeout=15) as server:
+            port = int(cfg["port"])
+            if port in (587, 2525, 25):
+                with smtplib.SMTP(cfg["host"], port, timeout=12) as server:
                     server.ehlo()
-                    server.starttls(context=context)
-                    server.ehlo()
+                    if server.has_extn("starttls"):
+                        server.starttls(context=context)
+                        server.ehlo()
                     server.login(cfg["user"], cfg["password"])
                     server.send_message(msg)
             else:
-                with smtplib.SMTP_SSL(cfg["host"], int(cfg["port"]), context=context, timeout=15) as server:
+                with smtplib.SMTP_SSL(cfg["host"], port, context=context, timeout=12) as server:
                     server.login(cfg["user"], cfg["password"])
                     server.send_message(msg)
-            delivery_status = "sent_gmail"
+            delivery_status = "sent_gmail" if "gmail.com" in cfg["host"].lower() else "sent_smtp"
         except Exception as exc:
             delivery_status = "failed"
             error_message = str(exc)
 
+    sent_ok = delivery_status in ("sent_gmail", "sent_smtp", "sent_resend")
     now = utc_now_iso()
     email_id = db.insert_returning_id(
         """
@@ -119,14 +173,15 @@ def send_email(
         "subject": subject,
         "template_key": template_key,
         "delivery_status": delivery_status,
+        "sent_ok": sent_ok,
         "error_message": error_message,
     }
 
 
 def send_otp_email(db: DBConnection, to_email: str, full_name: str, otp_code: str, purpose: str = "signup", user_id: Optional[int] = None) -> dict:
     is_reset = purpose == "reset"
-    title = "Reset Your Password — Verification Code" if is_reset else "Verify Your Academic Appeal Desk Account"
-    subject = f"[{otp_code}] {'Password Reset OTP' if is_reset else 'Verify Your Account'} — Academic Appeal Desk"
+    title = "Reset Your Password: Verification Code" if is_reset else "Verify Your Academic Appeal Desk Account"
+    subject = f"[{otp_code}] {'Password Reset OTP' if is_reset else 'Verify Your Account'} - Academic Appeal Desk"
     intro = (
         "We received a request to reset your Academic Appeal Desk password. Enter the 6-digit verification code below within 15 minutes:"
         if is_reset
@@ -149,21 +204,21 @@ def send_otp_email(db: DBConnection, to_email: str, full_name: str, otp_code: st
     body_text = (
         f"Hi {full_name},\n\n{intro}\n\n"
         f"Your 6-digit OTP code: {otp_code} (valid for 15 minutes).\n\n"
-        f"— Academic Appeal Desk"
+        f"Academic Appeal Desk"
     )
     return send_email(db, to_email, subject, f"otp_{purpose}", body_html, body_text, user_id=user_id)
 
 
 def send_welcome_email(db: DBConnection, to_email: str, full_name: str, ticket_ref: str, user_id: int, case_id: int, base_url: str = "") -> dict:
     portal_url = f"{get_base_url(base_url)}/?portal=application"
-    subject = f"Welcome to Academic Appeal Desk ({ticket_ref}) — Start Your Comprehensive Appeal"
+    subject = f"Welcome to Academic Appeal Desk ({ticket_ref}): Start Your Comprehensive Appeal"
     body_html = _wrap_html_email(
-        "Welcome — Let's Build Your Strongest Appeal",
+        "Welcome: Let's Build Your Strongest Appeal",
         "Your account is verified. Complete your comprehensive appeal application next.",
         f"""
         <p style="margin-top:0;">Hi <strong>{html.escape(full_name)}</strong>,</p>
         <p>Your account is now verified and active under case reference <strong>{html.escape(ticket_ref)}</strong>. You don't have to face Wits academic exclusion rules alone.</p>
-        <p><strong>Your Next Step — Complete the Comprehensive Appeal Application:</strong></p>
+        <p><strong>Your Next Step: Complete the Comprehensive Appeal Application:</strong></p>
         <ol style="padding-left:20px;line-height:1.7;">
           <li>Confirm your Faculty, SIMS progression code (e.g. MRNM, MRNL, M1E), and any 47–49% borderline marks.</li>
           <li>Share your 2026 extenuating circumstances, intra-year support used, and current documentation status.</li>
@@ -181,7 +236,7 @@ def send_welcome_email(db: DBConnection, to_email: str, full_name: str, ticket_r
         f"Next step: Log in and complete your Comprehensive Appeal Application so we can review your case, "
         f"identify any BoE condonation or Health Form gaps, and match you with your Faculty specialist:\n"
         f"{portal_url}\n\n"
-        f"— Academic Appeal Desk"
+        f"Academic Appeal Desk"
     )
     return send_email(db, to_email, subject, "welcome", body_html, body_text, user_id=user_id, case_id=case_id)
 
@@ -197,26 +252,26 @@ def send_case_understanding_email(
     base_url: str = "",
 ) -> dict:
     plan_url = f"{get_base_url(base_url)}/?portal=plan"
-    subject = f"We Reviewed Your {diag['faculty_name']} ({diag['code']}) Case — Select Your Advisory Plan"
+    subject = f"We Reviewed Your {diag['faculty_name']} ({diag['code']}) Case: Select Your Advisory Plan"
     findings_html = "".join(f"<li>{html.escape(f)}</li>" for f in diag.get("findings", []))
     gaps_html = "".join(f"<li style='color:#991b1b;'>{html.escape(g)}</li>" for g in diag.get("gaps", []))
 
     body_html = _wrap_html_email(
-        "We Understand Your Case — Next Step: Choose a Plan",
+        "We Understand Your Case. Next Step: Choose a Plan",
         f"Case review complete for {diag['faculty_name']} ({diag['code']}). Proceed to select your plan.",
         f"""
         <p style="margin-top:0;">Hi <strong>{html.escape(full_name)}</strong>,</p>
         <p>Thank you for submitting your comprehensive appeal application (<strong>{html.escape(ticket_ref)}</strong>). We have reviewed your academic record and circumstances:</p>
         <div style="background:#f4f9ff;border-left:4px solid #002855;padding:14px 16px;border-radius:6px;margin:16px 0;font-size:14px;">
           <div><strong>Faculty &amp; Desk:</strong> {html.escape(diag['faculty_name'])} ({html.escape(diag['desk_name'])})</div>
-          <div><strong>SIMS Status &amp; Route:</strong> {html.escape(diag['code'])} &mdash; {html.escape(diag['committee'])}</div>
+          <div><strong>SIMS Status &amp; Route:</strong> {html.escape(diag['code'])} ({html.escape(diag['committee'])})</div>
           <div><strong>Strict 24:00 Cutoff:</strong> {html.escape(diag['cutoff'])}</div>
           <div><strong>Matched Lead Specialist:</strong> {html.escape(diag['lead_agent'])}</div>
           <div><strong>Initial Evidentiary Readiness:</strong> {diag['readiness_score']}%</div>
         </div>
         {f'<p><strong>Key Observations on Your Case:</strong></p><ul style="padding-left:20px;">{findings_html}</ul>' if findings_html else ''}
         {f'<p><strong>Priority Gaps Your Agent Will Help You Fix:</strong></p><ul style="padding-left:20px;">{gaps_html}</ul>' if gaps_html else ''}
-        <p><strong>Next Step — Select Your Advisory Plan &amp; Connect With Your Agent:</strong><br/>
+        <p><strong>Next Step: Select Your Advisory Plan &amp; Connect With Your Agent:</strong><br/>
         Choose the fixed-fee ZAR plan that fits your case (from R250 to R650, with hardship fee waivers available). Immediately after payment, <strong>{html.escape(diag['lead_agent'])}</strong> will be connected to your profile to send your exact forms, document checklist, and follow-up questions.</p>
         <p style="margin:24px 0;">
           <a href="{html.escape(plan_url)}" style="display:inline-block;background:#002855;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;">Select My Advisory Plan &rarr;</a>
@@ -229,7 +284,7 @@ def send_case_understanding_email(
         f"{diag['summary_text']}\n\n"
         f"Next step: Select your advisory plan and complete payment to connect directly with {diag['lead_agent']}:\n"
         f"{plan_url}\n\n"
-        f"— Academic Appeal Desk"
+        f"Academic Appeal Desk"
     )
     return send_email(db, to_email, subject, "case_understanding", body_html, body_text, user_id=user_id, case_id=case_id)
 
@@ -249,7 +304,7 @@ def send_payment_confirmed_email(
     base_url: str = "",
 ) -> dict:
     profile_url = f"{get_base_url(base_url)}/?portal=profile"
-    subject = f"Payment Confirmed ({ticket_ref}) — Connected With {agent_name}"
+    subject = f"Payment Confirmed ({ticket_ref}): Connected With {agent_name}"
     body_html = _wrap_html_email(
         "Payment Confirmed & Specialist Agent Assigned",
         f"{agent_name} has been assigned to your case.",
@@ -270,7 +325,7 @@ def send_payment_confirmed_email(
     )
     body_text = (
         f"Hi {full_name},\n\nPayment confirmed for {plan_name} (R {net_zar}.00, Ref: {payment_ref}).\n"
-        f"You are now connected with {agent_name} ({desk_name}). Track updates here: {profile_url}\n\n— Academic Appeal Desk"
+        f"You are now connected with {agent_name} ({desk_name}). Track updates here: {profile_url}\n\nAcademic Appeal Desk"
     )
     return send_email(db, to_email, subject, "payment_confirmed", body_html, body_text, user_id=user_id, case_id=case_id)
 
@@ -290,7 +345,7 @@ def send_agent_contact_email(
 ) -> dict:
     profile_url = f"{get_base_url(base_url)}/?portal=profile"
     subject = f"Action Required ({ticket_ref}): {agent_name} Sent Your Forms, Documents & Questions"
-    forms_html = "".join(f"<li><strong>{html.escape(f.get('title', ''))}</strong> — {html.escape(f.get('note', ''))}</li>" for f in forms)
+    forms_html = "".join(f"<li><strong>{html.escape(f.get('title', ''))}</strong>: {html.escape(f.get('note', ''))}</li>" for f in forms)
     qs_html = "".join(f"<li>{html.escape(q.get('question', ''))}</li>" for q in questions)
     body_html = _wrap_html_email(
         "Your Agent Sent Forms & Follow-Up Questions",
@@ -313,7 +368,7 @@ def send_agent_contact_email(
     )
     body_text = (
         f"Hi {full_name},\n\n{agent_name} sent your required forms, documents checklist, and follow-up questions for {ticket_ref}.\n\n"
-        f"Message: {agent_message}\n\nLog in to respond and upload documents: {profile_url}\n\n— Academic Appeal Desk"
+        f"Message: {agent_message}\n\nLog in to respond and upload documents: {profile_url}\n\nAcademic Appeal Desk"
     )
     return send_email(db, to_email, subject, "agent_contact", body_html, body_text, user_id=user_id, case_id=case_id)
 
@@ -332,7 +387,7 @@ def send_final_package_email(
     base_url: str = "",
 ) -> dict:
     profile_url = f"{get_base_url(base_url)}/?portal=profile"
-    subject = f"FINAL DOCUMENTS READY ({ticket_ref}) — Please Submit Before {cutoff}"
+    subject = f"FINAL DOCUMENTS READY ({ticket_ref}): Please Submit Before {cutoff}"
     body_html = _wrap_html_email(
         "Your Final Appeal Letter & Compiled Pack Are Ready!",
         f"Your final PDF package is attached. Submit on Wits Student Self-Service before {cutoff}.",
@@ -340,7 +395,7 @@ def send_final_package_email(
         <p style="margin-top:0;">Hi <strong>{html.escape(full_name)}</strong>,</p>
         <p>Great news! Your specialist <strong>{html.escape(agent_name)}</strong> has completed your tailored <strong>Motivational Appeal Letter</strong> and <strong>Final Compiled Application Pack</strong> for case <strong>{html.escape(ticket_ref)}</strong>.</p>
         <div style="background:#fef3c7;border-left:4px solid #b45309;padding:14px 16px;border-radius:6px;margin:16px 0;font-size:14px;">
-          <strong>Important — Send Your Documents Now:</strong><br/>
+          <strong>Important: Send Your Documents Now:</strong><br/>
           Your strict Faculty deadline is <strong>{html.escape(cutoff)}</strong>. Please download your final PDFs (also attached to this email), merge any stamped external forms/transcripts, and submit on <strong>Wits Student Self-Service &rarr; Application for WRC</strong> immediately.
         </div>
         <p>All four case PDFs (Case Summary, Appeal Letter, Final Compiled Submission Pack, and Payment Receipt) are also permanently downloadable inside your profile:</p>
@@ -352,7 +407,7 @@ def send_final_package_email(
     body_text = (
         f"Hi {full_name},\n\nYour final Appeal Letter and Compiled Application Pack ({ticket_ref}) are ready and attached as {pdf_filename}.\n"
         f"Please submit your final package on Wits Student Self-Service before {cutoff}.\n"
-        f"Download anytime in your profile: {profile_url}\n\n— Academic Appeal Desk"
+        f"Download anytime in your profile: {profile_url}\n\nAcademic Appeal Desk"
     )
     return send_email(
         db,

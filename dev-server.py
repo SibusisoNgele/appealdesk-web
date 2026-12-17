@@ -18,7 +18,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from backend.config import get_public_config
+from backend.config import get_admin_diagnostics
 from backend.db import ensure_initialized
 from backend.router import handle_api_request
 
@@ -84,18 +84,18 @@ def main() -> None:
     args = parser.parse_args()
 
     ensure_initialized()
-    cfg = get_public_config()
+    cfg = get_admin_diagnostics()
 
     handler = partial(FullStackDevHandler, directory=str(ROOT_DIR))
     server = ThreadingHTTPServer((args.host, args.port), handler)
     url = f"http://{args.host}:{args.port}"
 
     print("=" * 72)
-    print("  Academic Appeal Desk — Full-Stack Local Server (Vercel-Compatible)")
+    print("  Academic Appeal Desk - Full-Stack Local Server (Vercel-Compatible)")
     print(f"  Client Portal : {url}/")
     print(f"  Admin Portal  : {url}/admin")
-    print(f"  Database Mode : {cfg['databaseMode'].upper()}  |  Gmail SMTP: {'ON' if cfg['gmailConfigured'] else 'Local Preview (.env)'}")
-    print(f"  Google OAuth  : {'ON' if cfg['googleConfigured'] else 'Set GOOGLE_CLIENT_ID in .env'}  |  Yoco Checkout: {'ON' if cfg['yocoConfigured'] else 'Test Mode (.env)'}")
+    print(f"  Database Mode : {cfg['databaseMode'].upper()}  |  Mail: {cfg['mailProvider'].upper() if cfg['mailConfigured'] else 'Instant Signup (no SMTP set)'}")
+    print(f"  Google OAuth  : {'ON' if cfg['googleConfigured'] else 'Hidden until GOOGLE_CLIENT_ID set'}  |  Yoco Checkout: {'ON' if cfg['yocoConfigured'] else 'Sandbox (.env)'}")
     print("  Press Ctrl+C to stop.")
     print("=" * 72, flush=True)
 

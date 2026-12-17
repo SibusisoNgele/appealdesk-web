@@ -2,13 +2,16 @@
 <html lang="en-ZA">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#002855" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/png" href="assets/images/logo.png" />
   <title>Admin &amp; Specialist Portal | appealdesk.co.za</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="stylesheet" href="css/styles.css" />
@@ -19,39 +22,43 @@
   <div id="adminToastContainer" class="fixed top-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] pointer-events-none space-y-2"></div>
 
   <!-- Dedicated Admin Top Bar -->
-  <div class="wits-utility-bar text-white text-xs sm:text-[13px]">
-    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-3">
-        <span class="font-semibold text-sky-200">Dedicated Admin &amp; Specialist Management Portal</span>
-        <span class="text-sky-300/60 hidden sm:inline">|</span>
-        <span id="adminIntegrationBar" class="text-slate-200 hidden sm:inline">Checking integrations...</span>
+  <div class="wits-utility-bar text-white text-[11.5px] sm:text-[13px]">
+    <div class="w-full max-w-[1440px] mx-auto px-3.5 sm:px-8 lg:px-12 py-1.5 sm:py-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="font-semibold text-sky-200 sm:hidden">Staff Admin Console</span>
+        <span class="font-semibold text-sky-200 hidden sm:inline">Dedicated Admin &amp; Specialist Management Portal</span>
+        <span class="text-sky-300/60 hidden md:inline">|</span>
+        <span id="adminIntegrationBar" class="text-slate-200 hidden md:inline truncate">Checking integrations...</span>
       </div>
-      <div class="flex items-center gap-4">
-        <a href="/" class="text-sky-200 hover:text-white font-semibold underline">Open Client Website &nearr;</a>
+      <div class="flex items-center gap-3 shrink-0">
+        <a href="/" class="text-sky-200 hover:text-white font-semibold underline">Client Site &nearr;</a>
       </div>
     </div>
   </div>
 
   <!-- Dedicated Admin Header -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-[0_2px_10px_rgba(0,40,85,0.05)]">
-    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-3.5 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-4">
-        <a href="/admin" class="flex items-center gap-3 shrink-0">
-          <img src="assets/images/logo.png" alt="Academic Appeal Desk" class="h-11 sm:h-12 w-auto object-contain" />
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div class="w-full max-w-[1440px] mx-auto px-3.5 sm:px-8 lg:px-12 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-4">
+      <div class="flex items-center gap-2 sm:gap-4 min-w-0">
+        <a href="/admin" class="flex items-center gap-2 shrink-0">
+          <img src="assets/images/logo.png" alt="Academic Appeal Desk" class="h-8 sm:h-12 max-w-[150px] sm:max-w-none w-auto object-contain object-left" />
         </a>
-        <span class="px-3 py-1 rounded-full bg-[#002855] text-white text-xs font-semibold tracking-wide">ADMIN PORTAL</span>
+        <span class="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[#002855] font-corporate-mono text-[11px] font-bold tracking-wider">
+          <span class="canva-icon canva-icon-xs canva-teal"><i data-lucide="shield-check"></i></span>
+          <span>ADMIN &amp; SPECIALIST CONSOLE</span>
+        </span>
       </div>
 
-      <div id="adminHeaderActions" class="flex items-center gap-3"></div>
+      <div id="adminHeaderActions" class="flex items-center gap-1.5 sm:gap-3 shrink-0"></div>
     </div>
   </header>
 
   <!-- Main Dedicated Admin Workspace -->
-  <main class="flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-8">
+  <main class="flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-8 lg:px-12 py-5 sm:py-8">
     <div id="adminAppRoot"></div>
   </main>
 
-  <footer class="bg-white border-t border-slate-200 py-5 text-xs text-slate-500">
+  <footer class="footer-photo-surface border-t border-slate-200 py-5 text-xs text-slate-500">
     <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 flex flex-wrap items-center justify-between gap-2">
       <span>Academic Appeal Desk &middot; Dedicated Administrator &amp; Specialist Case Console</span>
       <span>POPIA Act 4 of 2013 &middot; Authorized Staff Only</span>

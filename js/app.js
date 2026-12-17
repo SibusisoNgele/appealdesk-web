@@ -40,8 +40,61 @@ function renderAll() {
     else renderTrackAndBillingView();
   }
   else if (state.mode === 'consultant') renderConsultantView();
+  syncMobileBottomNav();
   refreshIcons();
+  if (typeof initSiteInteractions === 'function') initSiteInteractions();
 }
+
+function syncMobileBottomNav() {
+  const map = {
+    mobTabHome: ['home', 'about', 'process'],
+    mobTabDeadlines: ['deadlines'],
+    mobTabStudent: ['student'],
+    mobTabDocuments: ['documents'],
+    mobTabTrack: ['track', 'consultant'],
+  };
+  Object.entries(map).forEach(([id, modes]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (modes.includes(state.mode)) el.classList.add('is-active');
+    else el.classList.remove('is-active');
+  });
+}
+
+function toggleMobileMenuDrawer() {
+  const drawer = document.getElementById('mobileMenuDrawer');
+  const backdrop = document.getElementById('mobileMenuBackdrop');
+  const btn = document.getElementById('btnMobileMenuToggle');
+  if (!drawer || !backdrop) return;
+  const opening = !drawer.classList.contains('is-open');
+  if (opening) {
+    backdrop.classList.remove('hidden');
+    drawer.classList.add('is-open');
+    document.body.style.overflow = 'hidden';
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  } else {
+    closeMobileMenuDrawer();
+  }
+}
+
+function closeMobileMenuDrawer() {
+  const drawer = document.getElementById('mobileMenuDrawer');
+  const backdrop = document.getElementById('mobileMenuBackdrop');
+  const btn = document.getElementById('btnMobileMenuToggle');
+  if (drawer) drawer.classList.remove('is-open');
+  if (backdrop) backdrop.classList.add('hidden');
+  document.body.style.overflow = '';
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function mobileNavTo(mode) {
+  closeMobileMenuDrawer();
+  switchMode(mode);
+}
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') closeMobileMenuDrawer();
+});
 
 function closeNavDropdowns() {
   state.openDropdown = '';
@@ -92,6 +145,7 @@ document.addEventListener('click', () => {
 
 function switchMode(mode) {
   closeNavDropdowns();
+  closeMobileMenuDrawer();
   state.mode = mode === 'consultant' ? 'track' : mode;
   renderAll();
   window.scrollTo(0, 0);
@@ -99,6 +153,7 @@ function switchMode(mode) {
 
 function openAboutSection(secId) {
   closeNavDropdowns();
+  closeMobileMenuDrawer();
   state.aboutSection = secId;
   state.mode = 'about';
   renderAll();
@@ -107,6 +162,7 @@ function openAboutSection(secId) {
 
 function openDocumentsCategory(catId) {
   closeNavDropdowns();
+  closeMobileMenuDrawer();
   state.docCategoryFilter = catId;
   state.mode = 'documents';
   renderAll();
@@ -159,6 +215,13 @@ function setDeadlinesCycleFilter(val) {
 
 function setHighlightedMatrixFaculty(facKey) {
   state.highlightedMatrixFaculty = state.highlightedMatrixFaculty === facKey ? '' : facKey;
+  if (facKey) state.mobileMatrixFaculty = facKey;
+  if (state.mode === 'deadlines') renderDeadlinesView();
+  else if (state.mode === 'home') renderHomeView();
+}
+
+function selectMobileMatrixFaculty(facKey) {
+  state.mobileMatrixFaculty = facKey;
   if (state.mode === 'deadlines') renderDeadlinesView();
   else if (state.mode === 'home') renderHomeView();
 }
@@ -189,19 +252,12 @@ function selectProcessStage(stageNum) {
   renderProcessView();
 }
 
-function startIntakeWithCode(code) {
-  const c = getActiveCase();
-  c.overallCode = code;
-  if (code === 'MRNL' || code === 'M1E') c.helpDesk.serviceTier = 'tier3';
-  persistState();
-  state.mode = 'student';
-  state.step = 1;
-  renderAll();
-  showToast(`Loaded ${code} routing into the Guided Appeal Form.`, 'emerald');
+function startIntakeWithCode(_code) {
+  switchMode('student');
 }
 
-function startIntakeForFaculty(facKey) {
-  createNewBlankCase(facKey);
+function startIntakeForFaculty(_facKey) {
+  switchMode('student');
 }
 
 function selectCase(caseId) {
@@ -333,7 +389,7 @@ function submitAppealToHelpDesk() {
   }
   c.helpDesk.messages.push({
     sender: 'System',
-    time: '15 Dec 2026, 19:53',
+    time: new Date().toLocaleString('en-ZA'),
     text: `Appeal dossier submitted by ${c.name || 'Applicant'} and assigned to ${fac.expertName}. ${isSettled ? 'Queued for immediate specialist audit.' : 'Awaiting fee/waiver clearance to initiate specialist review.'}`
   });
   persistState();
@@ -369,7 +425,7 @@ function applyVoucherCode() {
     c.helpDesk.discountPct = 0;
     showToast('Cleared voucher code.', 'navy');
   } else {
-    showToast('Unrecognised code. Valid demo codes: WITS-CARE-100 or WITS-50.', 'amber');
+    showToast('Invalid or expired voucher code.', 'amber');
   }
   persistState();
   renderAll();
@@ -396,8 +452,8 @@ function processStudentPayment() {
   }
   c.helpDesk.messages.push({
     sender: 'Billing Office',
-    time: '15 Dec 2026, 19:53',
-    text: `Fee cleared (${c.helpDesk.paymentStatus} — R ${bill.net}.00, Ref: ${c.helpDesk.paymentRef}). Matter advanced to Stage 4 (${c.helpDesk.assignedDesk} audit).`
+    time: new Date().toLocaleString('en-ZA'),
+    text: `Fee cleared (${c.helpDesk.paymentStatus}, R ${bill.net}.00, Ref: ${c.helpDesk.paymentRef}). Matter advanced to Stage 4 (${c.helpDesk.assignedDesk} audit).`
   });
   persistState();
   renderAll();
@@ -408,7 +464,7 @@ function downloadInvoiceReceiptTxt() {
   const c = getActiveCase();
   const bill = calculateBilling(c);
   const receipt = `WITS EXCLUSION APPEAL HELP-DESK – TAX STATEMENT & RECEIPT
-Date: 15 December 2026
+Date: ${new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}
 Matter Reference: ${c.ticketRef}
 Applicant: ${c.name || 'Student Applicant'} | Student Number: ${c.studentNumber || 'N/A'}
 Assigned Desk: ${c.helpDesk.assignedDesk}

@@ -8,7 +8,7 @@ This checklist walks you step-by-step from local development to your live produc
 
 1. Install **Git** (if not installed yet: `https://git-scm.com/download/win`) or **GitHub Desktop**.
 2. Create a new **Private** GitHub repository (e.g. `appealdesk-web`).
-3. Confirm `.gitignore` is intact — it automatically excludes `.env`, `data/` (your local SQLite DB), and `__pycache__/`.
+3. Confirm `.gitignore` is intact (it automatically excludes `.env`, `data/` local SQLite DB, and `__pycache__/`).
 4. Run inside `c:\Users\USER\Downloads\Academic Assistance`:
    ```powershell
    git init
@@ -24,20 +24,23 @@ This checklist walks you step-by-step from local development to your live produc
 ## Step 2: Deploy to Vercel & Provision Live PostgreSQL
 
 1. Go to **Vercel** (`https://vercel.com/new`) and import your `appealdesk-web` GitHub repo.
-   - Framework Preset: **Other** (keep build command blank — `vercel.json` handles static files, `/admin` → `admin.html`, `/api/*` → `api/index.py`, and blocks `/backend/*`).
-2. Add a **Live PostgreSQL Database**:
-   - In Vercel → **Storage** → create a **Neon Postgres** (or **Supabase Postgres**) database and connect it to the project.
-   - Copy its `DATABASE_URL` (`postgresql://...`).
-3. Add **Environment Variables** in Vercel → **Settings → Environment Variables**:
+   - Framework Preset: **Other** (keep build command blank; `vercel.json` handles static files, `/admin` -> `admin.html`, `/api/*` -> `api/index.py`, and blocks `/backend/*`).
+2. Add a **Live PostgreSQL Database** (required for persistent customer accounts on Vercel):
+   - In Vercel -> **Storage** -> create a **Neon Postgres** (or **Supabase Postgres**) database and connect it to the project.
+   - Vercel automatically injects `POSTGRES_URL` (which our backend now detects automatically alongside `DATABASE_URL`).
+3. Add **Environment Variables** in Vercel -> **Settings -> Environment Variables**:
 
 | Key | Production Value |
 |---|---|
+| `APP_ENV` | `production` |
 | `APP_SECRET` | Generate a random 64-character secret string |
 | `APP_BASE_URL` | `https://appealdesk.co.za` |
-| `DATABASE_URL` | Your Neon / Vercel Postgres / Supabase `postgresql://...` URI |
+| `DATABASE_URL` | Your Neon / Supabase `postgresql://...` URI *(optional if Vercel Storage already set `POSTGRES_URL`)* |
 | `SEED_DEMO_CLIENTS` | `false` |
+| `REQUIRE_EMAIL_OTP` | `auto` *(uses 6-digit Email OTP when Resend or SMTP is set; allows instant 1-step signup before email is set)* |
 | `ADMIN_EMAIL` | `admin@appealdesk.co.za` (or your preferred admin email) |
 | `ADMIN_PASSWORD` | Strong unique password for `/admin` |
+| `RESEND_API_KEY` | *(Recommended on Vercel)* Your Resend API key (`re_...`), OR configure SMTP below |
 | `SMTP_HOST` | `smtp.gmail.com` *(or `mail.appealdesk.co.za` for registrar email)* |
 | `SMTP_PORT` | `465` *(or `587` for STARTTLS)* |
 | `GMAIL_USER` | Your Gmail / Google Workspace / domain mailbox login |
@@ -101,13 +104,16 @@ This checklist walks you step-by-step from local development to your live produc
 
 ---
 
-## Step 6: Connect Mail (Gmail SMTP or `@appealdesk.co.za` Mailbox)
+## Step 6: Connect Mail (Resend API, Gmail SMTP, or `@appealdesk.co.za` Mailbox)
 
-- **Option A — Gmail / Google Workspace SMTP (`smtp.gmail.com`, port `465`)**:
+- **Option A - Resend HTTPS API (Recommended on Vercel Serverless)**:
+  1. Create a free account at `https://resend.com`, verify your domain `appealdesk.co.za`, and generate an API key (`re_...`).
+  2. Set `RESEND_API_KEY=re_...` and `MAIL_FROM_EMAIL=support@appealdesk.co.za` in Vercel Environment Variables.
+- **Option B - Gmail / Google Workspace SMTP (`smtp.gmail.com`, port `465`)**:
   1. Enable **2-Step Verification** on your Google account.
   2. Visit `https://myaccount.google.com/apppasswords`, create an App Password named `AppealDesk`, and copy the 16 characters into `GMAIL_APP_PASSWORD`.
   3. Set `GMAIL_USER` = your Gmail or Google Workspace address (e.g. `support@appealdesk.co.za`), `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`.
-- **Option B — Registrar Custom Domain Mail (e.g. `support@appealdesk.co.za` on cPanel/Domains.co.za)**:
+- **Option C - Registrar Custom Domain Mail (e.g. `support@appealdesk.co.za` on cPanel/Domains.co.za)**:
   1. Create mailbox `support@appealdesk.co.za` in your registrar panel.
   2. Set `SMTP_HOST=mail.appealdesk.co.za`, `SMTP_PORT=465` (or `587`), `GMAIL_USER=support@appealdesk.co.za`, `GMAIL_APP_PASSWORD=<mailbox password>`.
   3. Confirm your DNS zone for `appealdesk.co.za` has **MX**, **SPF (`v=spf1 ...`)**, and **DKIM** records so OTP and Final PDF emails land directly in student inboxes (not spam!).

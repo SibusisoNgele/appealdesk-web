@@ -25,6 +25,7 @@ const adminState = {
 
 function esc(val) {
   return String(val ?? '')
+    .replace(/\s*\u2014\s*/g, ' - ')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -92,7 +93,12 @@ async function bootAdminPortal() {
 function renderIntegrationStatusBar(cfg) {
   const bar = document.getElementById('adminIntegrationBar');
   if (!bar || !cfg) return;
-  bar.textContent = `DB: ${(cfg.databaseMode || 'sqlite').toUpperCase()}  |  Gmail SMTP: ${cfg.gmailConfigured ? 'Connected' : 'Local Preview (.env)'}  |  Google OAuth: ${cfg.googleConfigured ? 'Connected' : 'Pending .env'}  |  Yoco: ${cfg.yocoConfigured ? (cfg.yocoTestMode ? 'Sandbox' : 'Live') : 'Test Mode (.env)'}`;
+  if (!cfg.databaseMode) {
+    bar.textContent = 'Sign in to view live production integration status';
+    return;
+  }
+  const mailLabel = cfg.mailConfigured ? `Connected (${(cfg.mailProvider || 'smtp').toUpperCase()})` : 'Instant Signup (No SMTP)';
+  bar.textContent = `DB: ${(cfg.databaseMode || 'sqlite').toUpperCase()}  |  Mail: ${mailLabel}  |  Google: ${cfg.googleConfigured ? 'ON' : 'Hidden'}  |  Yoco: ${cfg.yocoConfigured ? (cfg.yocoTestMode ? 'Sandbox' : 'Live') : 'Not Set'}`;
 }
 
 async function handleAdminLogin(ev) {
@@ -131,6 +137,7 @@ async function handleAdminLogout() {
 }
 
 async function loadAdminClients() {
+  adminState._kpisAnimated = false;
   try {
     const res = await adminApi('/api/admin/clients');
     adminState.stats = res.stats;
@@ -168,7 +175,7 @@ function syncAdminDraftEditors(profile) {
   if (!c) return;
   adminState.draftForms = Array.isArray(c.agent_forms) ? JSON.parse(JSON.stringify(c.agent_forms)) : [];
   adminState.draftQuestions = Array.isArray(c.agent_questions) ? JSON.parse(JSON.stringify(c.agent_questions)) : [];
-  adminState.agentMessageDraft = `Hi ${profile.user.full_name}, I have reviewed your ${c.diagnostic?.faculty_name || ''} (${c.diagnostic?.code || ''}) application. Please fill and upload the required forms listed below and answer my follow-up questions so I can finalise your tailored Appeal Letter and Compiled Application Pack.`;
+  adminState.agentMessageDraft = '';
 }
 
 function backToClientsList() {
@@ -202,43 +209,94 @@ function renderAdminApp() {
     root.innerHTML = buildAdminClientProfileHtml(adminState.selectedProfile);
   } else {
     root.innerHTML = buildAdminDashboardHtml();
+    if (!adminState._kpisAnimated) {
+      animateAdminKpis();
+      adminState._kpisAnimated = true;
+    }
   }
   refreshAdminIcons();
 }
 
+function handleAdminSearchInput(val) {
+  adminState.search = val;
+  renderAdminApp();
+  const inp = document.getElementById('adminSearchInput');
+  if (inp) {
+    inp.focus();
+    inp.setSelectionRange(val.length, val.length);
+  }
+}
+
+async function handleAdminSendTestEmail(ev) {
+  ev.preventDefault();
+  const inp = document.getElementById('inpAdminTestEmail');
+  const toEmail = (inp?.value || '').trim();
+  if (!toEmail) return;
+  try {
+    const res = await adminApi('/api/admin/test-email', {
+      method: 'POST',
+      body: JSON.stringify({ toEmail }),
+    });
+    showAdminToast(res.message || `Test email sent to ${toEmail}`, 'emerald');
+    if (inp) inp.value = '';
+  } catch (err) {
+    showAdminToast(err.message, 'amber');
+  }
+}
+
+function animateAdminKpis() {
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) return;
+  document.querySelectorAll('[data-kpi-val]').forEach(el => {
+    const target = Number(el.getAttribute('data-kpi-val') || 0);
+    const prefix = el.getAttribute('data-kpi-prefix') || '';
+    if (!target) return;
+    const dur = 520;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = `${prefix}${Math.round(target * eased)}`;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 function buildAdminLoginHtml() {
   return `
-    <div class="max-w-lg mx-auto editorial-gradient-surface p-8 sm:p-10 space-y-6 mt-6">
-      <div class="space-y-2 text-center">
-        <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-[#002855] text-xs font-bold">Staff &amp; Specialist Access</span>
-        <h1 class="font-corporate-serif text-2xl sm:text-3xl font-semibold wits-navy-text">Dedicated Admin Portal Sign In</h1>
-        <p class="text-sm text-slate-600">Manage all student clients, view executive case summaries, update appeal stages, send forms &amp; follow-up questions, and deliver final PDF packages.</p>
+    <div class="max-w-md mx-auto mt-6 sm:mt-10 view-animate-in corp-panel overflow-hidden">
+      <div class="photo-banner-dark rounded-none border-0 px-5 sm:px-6 py-6 flex items-center gap-3">
+        <img src="assets/images/great-hall-main.jpg" alt="University campus columns" class="photo-banner-img" />
+        <div class="photo-banner-scrim" aria-hidden="true"></div>
+        <span class="canva-icon canva-dark-teal"><i data-lucide="shield-check"></i></span>
+        <h1 class="font-corporate-serif text-2xl font-semibold text-white">Admin Sign In</h1>
       </div>
 
-      ${adminState.error ? `<div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-sm">${esc(adminState.error)}</div>` : ''}
+      <div class="p-5 sm:p-6 space-y-4 bg-white">
+        ${adminState.error ? `<div class="p-3.5 rounded-md bg-rose-50 border border-rose-200 text-rose-900 text-sm">${esc(adminState.error)}</div>` : ''}
 
-      <form onsubmit="handleAdminLogin(event)" class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-sm">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1" for="adminLoginEmail">Admin Email</label>
-          <input id="adminLoginEmail" type="email" required value="admin@appealdesk.co.za" class="corp-input w-full px-3.5 py-2.5 text-sm rounded-lg" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1" for="adminLoginPassword">Password</label>
-          <input id="adminLoginPassword" type="password" required placeholder="Enter admin password" class="corp-input w-full px-3.5 py-2.5 text-sm rounded-lg" />
-        </div>
-        <button type="submit" ${adminState.busy ? 'disabled' : ''} class="w-full btn-corp-primary py-3 text-sm font-semibold tap-target">
-          ${adminState.busy ? 'Signing In...' : 'Open Admin Portal &rarr;'}
-        </button>
-        <p class="text-[11.5px] text-slate-500 text-center">
-          Configured via <code class="font-corporate-mono">ADMIN_EMAIL</code> &amp; <code class="font-corporate-mono">ADMIN_PASSWORD</code> in <code class="font-corporate-mono">.env</code> / Vercel Settings.
-        </p>
-      </form>
+        <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1" for="adminLoginEmail">Email</label>
+            <input id="adminLoginEmail" type="email" required value="" autocomplete="email" placeholder="Administrator email" class="corp-input w-full px-3.5 py-2.5 text-sm rounded" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1" for="adminLoginPassword">Password</label>
+            <input id="adminLoginPassword" type="password" required placeholder="Password" class="corp-input w-full px-3.5 py-2.5 text-sm rounded" />
+          </div>
+          <button type="submit" ${adminState.busy ? 'disabled' : ''} class="w-full btn-corp-primary py-3 text-sm font-semibold tap-target">
+            ${adminState.busy ? 'Signing In...' : 'Sign In &rarr;'}
+          </button>
+        </form>
+      </div>
     </div>
   `;
 }
 
 function buildAdminDashboardHtml() {
   const st = adminState.stats || { total: 0, paid: 0, in_review: 0, final_ready: 0, revenue_zar: 0 };
+  const cfg = adminState.config || {};
   const q = adminState.search.trim().toLowerCase();
   const filtered = (adminState.clients || []).filter(cl => {
     if (adminState.stageFilter !== 'all' && cl.stage !== adminState.stageFilter) return false;
@@ -251,53 +309,170 @@ function buildAdminDashboardHtml() {
   });
 
   return `
-    <div class="space-y-6">
-      <!-- Top KPI Metrics -->
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div class="corp-panel p-5">
-          <div class="text-xs font-semibold text-slate-500">Total Clients</div>
-          <div class="text-2xl font-bold wits-navy-text tabular-nums mt-1">${st.total}</div>
+    <div class="space-y-5 sm:space-y-6 view-animate-in">
+      <!-- Campus Photo Banner -->
+      <div class="photo-banner-dark px-5 sm:px-7 py-5 flex flex-wrap items-center justify-between gap-3">
+        <img src="assets/images/library-lawns.jpg" onerror="this.onerror=null;this.src='assets/images/great-hall-main.jpg';" alt="University campus lawns" class="photo-banner-img" />
+        <div class="photo-banner-scrim" aria-hidden="true"></div>
+        <div class="flex items-center gap-3">
+          <span class="canva-icon canva-dark-teal"><i data-lucide="shield-check"></i></span>
+          <div>
+            <h1 class="font-corporate-serif text-lg sm:text-xl font-semibold text-white">Specialist &amp; Admin Case Console</h1>
+            <p class="text-xs text-slate-200">Review appeals, send checklists, and publish final PDF packs.</p>
+          </div>
         </div>
-        <div class="corp-panel p-5">
-          <div class="text-xs font-semibold text-slate-500">Paid / Waived</div>
-          <div class="text-2xl font-bold text-emerald-700 tabular-nums mt-1">${st.paid}</div>
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+          <span class="px-2.5 py-1 rounded-full ${cfg.databaseMode === 'postgres' ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-amber-400/20 text-amber-100 border border-amber-300/40'}">
+            DB: ${(cfg.databaseMode || 'sqlite').toUpperCase()}
+          </span>
+          <span class="px-2.5 py-1 rounded-full ${cfg.mailConfigured ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-sky-400/20 text-sky-100 border border-sky-300/40'}">
+            ${cfg.mailConfigured ? `Email OTP (${(cfg.mailProvider || 'smtp').toUpperCase()})` : 'Instant Signup Active'}
+          </span>
+          <span class="px-2.5 py-1 rounded-full ${cfg.yocoConfigured ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-amber-400/20 text-amber-100 border border-amber-300/40'}">
+            Yoco: ${cfg.yocoConfigured ? 'Connected' : 'Not Connected'}
+          </span>
         </div>
-        <div class="corp-panel p-5">
-          <div class="text-xs font-semibold text-slate-500">In Agent Review</div>
-          <div class="text-2xl font-bold text-[#0d4785] tabular-nums mt-1">${st.in_review}</div>
+      </div>
+
+      ${cfg.ephemeralDbWarning ? `
+        <div class="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 text-xs sm:text-sm font-medium">
+          <strong>Action Required for Customer Accounts on Vercel:</strong> Connect a PostgreSQL database (<code class="font-corporate-mono">DATABASE_URL</code> or Vercel Storage <code class="font-corporate-mono">POSTGRES_URL</code>) in Vercel Project Settings so customer accounts persist permanently.
         </div>
-        <div class="corp-panel p-5">
-          <div class="text-xs font-semibold text-slate-500">Final PDFs Ready</div>
-          <div class="text-2xl font-bold text-indigo-700 tabular-nums mt-1">${st.final_ready}</div>
+      ` : ''}
+
+      ${cfg.defaultSecretWarning ? `
+        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm font-medium">
+          <strong>Security Notice:</strong> Replace the default <code class="font-corporate-mono">APP_SECRET</code> with a unique 64-character random string in your production environment variables.
         </div>
-        <div class="corp-panel p-5 col-span-2 lg:col-span-1">
-          <div class="text-xs font-semibold text-slate-500">Settled Revenue</div>
-          <div class="text-2xl font-bold wits-navy-text tabular-nums mt-1">R ${st.revenue_zar}</div>
+      ` : ''}
+
+      <!-- Live Outbound Email Verification Strip -->
+      <form onsubmit="handleAdminSendTestEmail(event)" class="corp-panel p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+        <div class="flex items-center gap-2.5 text-xs sm:text-sm">
+          <span class="canva-icon canva-icon-xs ${cfg.mailConfigured ? 'canva-mint' : 'canva-amber'}"><i data-lucide="mail-check"></i></span>
+          <div>
+            <strong class="wits-navy-text">Outbound Email:</strong>
+            <span class="text-slate-600">${cfg.mailConfigured ? `Active (${esc(cfg.mailFrom || 'SMTP')})` : 'Not configured yet'}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <input id="inpAdminTestEmail" type="email" required value="" placeholder="Enter recipient email to test..." class="corp-input px-3 py-1.5 text-xs sm:text-sm rounded flex-1 sm:w-64" />
+          <button type="submit" ${adminState.busy || !cfg.mailConfigured ? 'disabled' : ''} class="btn-corp-primary px-3.5 py-1.5 text-xs sm:text-sm font-semibold shrink-0">
+            Send Test
+          </button>
+        </div>
+      </form>
+
+      <!-- Top KPI Metrics with Canva Icons -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="kpi-stat-card interactive-card flex items-center justify-between gap-3" style="border-top: 2.5px solid #002855;">
+          <div>
+            <div class="text-xs font-medium text-slate-500">Clients</div>
+            <div data-kpi-val="${st.total}" class="text-2xl font-bold wits-navy-text tabular-nums mt-1">${st.total}</div>
+          </div>
+          <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="users"></i></span>
+        </div>
+        <div class="kpi-stat-card interactive-card flex items-center justify-between gap-3" style="border-top: 2.5px solid #002855;">
+          <div>
+            <div class="text-xs font-medium text-slate-500">Paid / Waived</div>
+            <div data-kpi-val="${st.paid}" class="text-2xl font-bold wits-navy-text tabular-nums mt-1">${st.paid}</div>
+          </div>
+          <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="badge-check"></i></span>
+        </div>
+        <div class="kpi-stat-card interactive-card flex items-center justify-between gap-3" style="border-top: 2.5px solid #002855;">
+          <div>
+            <div class="text-xs font-medium text-slate-500">In Review</div>
+            <div data-kpi-val="${st.in_review}" class="text-2xl font-bold wits-navy-text tabular-nums mt-1">${st.in_review}</div>
+          </div>
+          <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="sparkles"></i></span>
+        </div>
+        <div class="kpi-stat-card interactive-card flex items-center justify-between gap-3" style="border-top: 2.5px solid #002855;">
+          <div>
+            <div class="text-xs font-medium text-slate-500">PDFs Ready</div>
+            <div data-kpi-val="${st.final_ready}" class="text-2xl font-bold wits-navy-text tabular-nums mt-1">${st.final_ready}</div>
+          </div>
+          <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="file-check-2"></i></span>
+        </div>
+        <div class="kpi-stat-card interactive-card col-span-2 lg:col-span-1 flex items-center justify-between gap-3" style="border-top: 2.5px solid #8a6928;">
+          <div>
+            <div class="text-xs font-medium text-slate-500">Revenue</div>
+            <div data-kpi-val="${st.revenue_zar}" data-kpi-prefix="R " class="text-2xl font-bold wits-navy-text tabular-nums mt-1">R ${st.revenue_zar}</div>
+          </div>
+          <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="coins"></i></span>
         </div>
       </div>
 
       <!-- Filter & Search Controls -->
-      <div class="corp-panel p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3 flex-1">
-          <input type="text" value="${esc(adminState.search)}" oninput="adminState.search = this.value; renderAdminApp();" placeholder="Search client name, email, ticket ref, or SIMS code..." class="corp-input px-3.5 py-2 text-sm rounded-lg w-full sm:w-80" />
-          <select onchange="adminState.stageFilter = this.value; renderAdminApp();" class="corp-input px-3 py-2 text-sm rounded-lg">
-            <option value="all">All 8 Stages</option>
-            ${(adminState.stages || []).map(s => `<option value="${s.key}" ${adminState.stageFilter === s.key ? 'selected' : ''}>${s.order}. ${esc(s.label)}</option>`).join('')}
-          </select>
-          <select onchange="adminState.facultyFilter = this.value; renderAdminApp();" class="corp-input px-3 py-2 text-sm rounded-lg">
-            <option value="all">All 5 Faculties</option>
-            <option value="Science" ${adminState.facultyFilter === 'Science' ? 'selected' : ''}>Science</option>
-            <option value="CLM" ${adminState.facultyFilter === 'CLM' ? 'selected' : ''}>CLM</option>
-            <option value="EBE" ${adminState.facultyFilter === 'EBE' ? 'selected' : ''}>EBE</option>
-            <option value="Humanities" ${adminState.facultyFilter === 'Humanities' ? 'selected' : ''}>Humanities</option>
-            <option value="HealthSciences" ${adminState.facultyFilter === 'HealthSciences' ? 'selected' : ''}>Health Sciences</option>
-          </select>
+      <div class="corp-panel p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 flex-1">
+          <input id="adminSearchInput" type="text" value="${esc(adminState.search)}" oninput="handleAdminSearchInput(this.value)" placeholder="Search name, email, ticket ref, or SIMS code..." class="corp-input px-3.5 py-2.5 sm:py-2 text-sm rounded-lg w-full sm:w-80" />
+          <div class="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3">
+            <select onchange="adminState.stageFilter = this.value; renderAdminApp();" class="corp-input px-3 py-2.5 sm:py-2 text-sm rounded-lg w-full sm:w-auto">
+              <option value="all">All 8 Stages</option>
+              ${(adminState.stages || []).map(s => `<option value="${s.key}" ${adminState.stageFilter === s.key ? 'selected' : ''}>${s.order}. ${esc(s.label)}</option>`).join('')}
+            </select>
+            <select onchange="adminState.facultyFilter = this.value; renderAdminApp();" class="corp-input px-3 py-2.5 sm:py-2 text-sm rounded-lg w-full sm:w-auto">
+              <option value="all">All 5 Faculties</option>
+              <option value="Science" ${adminState.facultyFilter === 'Science' ? 'selected' : ''}>Science</option>
+              <option value="CLM" ${adminState.facultyFilter === 'CLM' ? 'selected' : ''}>CLM</option>
+              <option value="EBE" ${adminState.facultyFilter === 'EBE' ? 'selected' : ''}>EBE</option>
+              <option value="Humanities" ${adminState.facultyFilter === 'Humanities' ? 'selected' : ''}>Humanities</option>
+              <option value="HealthSciences" ${adminState.facultyFilter === 'HealthSciences' ? 'selected' : ''}>Health Sciences</option>
+            </select>
+          </div>
         </div>
         <div class="text-xs font-semibold text-slate-500">Showing ${filtered.length} of ${adminState.clients.length} client profiles</div>
       </div>
 
-      <!-- All Clients Directory Table -->
-      <div class="corp-panel overflow-hidden">
+      <!-- Mobile Touch Client Cards (< 768px) -->
+      <div class="md:hidden space-y-3">
+        ${filtered.map((cl, cIdx) => {
+          const initials = (cl.full_name || 'ST').split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+          const rScore = Number(cl.readiness_score) || 60;
+          const isPaid = cl.payment_status === 'Paid' || cl.payment_status === 'Waiver Applied';
+          return `
+            <div onclick="openClientProfile(${cl.case_id})" style="--cascade-delay: ${cIdx * 45}ms;" class="cascade-item interactive-card corp-panel p-4 space-y-3 active:scale-[0.99] transition cursor-pointer">
+              <div class="flex items-start justify-between gap-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded bg-slate-100 border border-slate-300 text-[#002855] font-corporate-mono text-xs font-bold flex items-center justify-center shrink-0">${esc(initials)}</div>
+                  <div class="min-w-0">
+                    <div class="font-semibold wits-navy-text text-sm truncate">${esc(cl.full_name)}</div>
+                    <div class="text-[11.5px] text-slate-500 truncate">${esc(cl.email)}</div>
+                  </div>
+                </div>
+                <span class="font-corporate-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#002855] text-white shrink-0">${esc(cl.ticket_ref)}</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                <span class="font-corporate-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-[#002855]">${esc(cl.sims_code)}</span>
+                <span class="font-medium text-slate-700">${esc(cl.faculty_name)}</span>
+                <span class="text-slate-400">&middot;</span>
+                <span class="text-slate-500">Cutoff: ${esc(cl.cutoff)}</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${cl.stage === 'final_ready' ? 'bg-emerald-100 text-emerald-900' : cl.stage_order >= 4 ? 'bg-sky-100 text-[#0b4f8a]' : 'bg-amber-100 text-amber-900'}">
+                  Stage ${cl.stage_order}/8: ${esc(cl.stage_label)}
+                </span>
+                <span class="text-xs font-semibold tabular-nums ${isPaid ? 'text-emerald-700' : 'text-amber-700'}">
+                  ${esc(cl.payment_status)}${cl.plan_tier ? ` &middot; R ${cl.net_amount_zar}` : ''}
+                </span>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 pt-1">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden shrink-0"><div class="h-full rounded-full ${rScore >= 75 ? 'bg-emerald-600' : 'bg-[#0d4785]'}" style="width:${rScore}%;"></div></div>
+                  <span class="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">${rScore}% ready</span>
+                </div>
+                <span class="text-xs font-semibold text-[#0d4785] shrink-0">Open Profile &rarr;</span>
+              </div>
+            </div>
+          `;
+        }).join('') || `<div class="corp-panel p-8 text-center text-sm text-slate-500">No clients match the selected filters.</div>`}
+      </div>
+
+      <!-- Desktop All Clients Directory Table (>= 768px) -->
+      <div class="hidden md:block corp-panel overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
@@ -311,21 +486,36 @@ function buildAdminDashboardHtml() {
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 bg-white">
-              ${filtered.map(cl => `
+              ${filtered.map(cl => {
+                const initials = (cl.full_name || 'ST').split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+                const rScore = Number(cl.readiness_score) || 60;
+                return `
                 <tr onclick="openClientProfile(${cl.case_id})" class="hover:bg-sky-50/60 cursor-pointer transition">
                   <td class="px-4 py-3.5">
-                    <div class="font-semibold wits-navy-text">${esc(cl.full_name)}</div>
-                    <div class="text-xs text-slate-500">${esc(cl.email)} &middot; <span class="font-corporate-mono text-[#0d4785]">${esc(cl.ticket_ref)}</span></div>
+                    <div class="flex items-center gap-3">
+                      <div class="w-8 h-8 rounded bg-slate-100 border border-slate-300 text-[#002855] font-corporate-mono text-xs font-bold flex items-center justify-center shrink-0">${esc(initials)}</div>
+                      <div class="min-w-0">
+                        <div class="font-semibold wits-navy-text truncate">${esc(cl.full_name)}</div>
+                        <div class="text-xs text-slate-500 truncate">${esc(cl.email)} &middot; <span class="font-corporate-mono text-[#0d4785]">${esc(cl.ticket_ref)}</span></div>
+                      </div>
+                    </div>
                   </td>
                   <td class="px-4 py-3.5">
                     <div class="font-medium text-slate-800">${esc(cl.faculty_name)}</div>
-                    <div class="text-xs text-slate-500"><span class="font-corporate-mono font-bold text-[#002855]">${esc(cl.sims_code)}</span> &middot; Cutoff: ${esc(cl.cutoff)}</div>
+                    <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                      <span class="font-corporate-mono font-bold px-1.5 py-0.2 rounded bg-slate-100 text-[#002855]">${esc(cl.sims_code)}</span>
+                      <span>Cutoff: ${esc(cl.cutoff)}</span>
+                    </div>
                   </td>
                   <td class="px-4 py-3.5">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${cl.stage === 'final_ready' ? 'bg-emerald-100 text-emerald-900' : cl.stage_order >= 4 ? 'bg-sky-100 text-[#0b4f8a]' : 'bg-amber-100 text-amber-900'}">
                       <span>Stage ${cl.stage_order}/8:</span>
                       <span>${esc(cl.stage_label)}</span>
                     </span>
+                    <div class="flex items-center gap-2 mt-1.5">
+                      <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full ${rScore >= 75 ? 'bg-emerald-600' : 'bg-[#0d4785]'}" style="width:${rScore}%;"></div></div>
+                      <span class="text-[11px] font-semibold text-slate-500 tabular-nums">${rScore}% ready</span>
+                    </div>
                   </td>
                   <td class="px-4 py-3.5">
                     <div class="font-semibold ${cl.payment_status === 'Paid' || cl.payment_status === 'Waiver Applied' ? 'text-emerald-700' : 'text-amber-700'}">${esc(cl.payment_status)}</div>
@@ -336,7 +526,7 @@ function buildAdminDashboardHtml() {
                     <button type="button" onclick="event.stopPropagation(); openClientProfile(${cl.case_id});" class="btn-corp-primary px-3.5 py-1.5 text-xs font-semibold">Open Profile &rarr;</button>
                   </td>
                 </tr>
-              `).join('') || `<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">No clients match the selected filters.</td></tr>`}
+              `;}).join('') || `<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">No clients match the selected filters.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -355,72 +545,97 @@ function buildAdminClientProfileHtml(p) {
   const messages = p.messages || [];
 
   return `
-    <div class="space-y-6">
+    <div class="space-y-5 sm:space-y-6 view-animate-in">
       <!-- Top Back Bar & Profile Header -->
-      <div class="editorial-gradient-surface p-6 sm:p-8 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" onclick="backToClientsList()" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5">
+      <div class="photo-bg-panel p-4 sm:p-8 space-y-4 sm:space-y-5">
+        <img src="assets/images/east-campus.jpg" alt="" aria-hidden="true" class="photo-bg-media" />
+        <div class="photo-bg-wash" aria-hidden="true"></div>
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+          <button type="button" onclick="backToClientsList()" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center sm:justify-start gap-1.5">
             <span>&larr; Back to All Clients</span>
           </button>
-          <div class="flex flex-wrap items-center gap-2">
-            <a href="/api/admin/clients/${c.id}/pdf/case-summary" class="btn-corp-neutral px-3 py-1.5 text-xs font-semibold">Case Summary PDF &darr;</a>
-            <a href="/api/admin/clients/${c.id}/pdf/appeal-letter" class="btn-corp-neutral px-3 py-1.5 text-xs font-semibold">Appeal Letter PDF &darr;</a>
-            <a href="/api/admin/clients/${c.id}/pdf/compiled-pack" class="btn-corp-primary px-3 py-1.5 text-xs font-semibold">Compiled Pack PDF &darr;</a>
-            <a href="/api/admin/clients/${c.id}/pdf/receipt" class="btn-corp-neutral px-3 py-1.5 text-xs font-semibold">Receipt PDF &darr;</a>
+          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+            <a href="/api/admin/clients/${c.id}/pdf/case-summary" class="btn-corp-neutral px-3 py-2 sm:py-1.5 text-xs font-semibold text-center inline-flex items-center justify-center">Case Summary PDF &darr;</a>
+            <a href="/api/admin/clients/${c.id}/pdf/appeal-letter" class="btn-corp-neutral px-3 py-2 sm:py-1.5 text-xs font-semibold text-center inline-flex items-center justify-center">Appeal Letter PDF &darr;</a>
+            <a href="/api/admin/clients/${c.id}/pdf/compiled-pack" class="btn-corp-primary px-3 py-2 sm:py-1.5 text-xs font-semibold text-center inline-flex items-center justify-center">Compiled Pack PDF &darr;</a>
+            <a href="/api/admin/clients/${c.id}/pdf/receipt" class="btn-corp-neutral px-3 py-2 sm:py-1.5 text-xs font-semibold text-center inline-flex items-center justify-center">Receipt PDF &darr;</a>
           </div>
         </div>
 
         <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/80 pb-4">
-          <div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
               <span class="font-corporate-mono font-bold px-2.5 py-0.5 rounded-full bg-[#002855] text-white">${esc(c.ticket_ref)}</span>
               <span class="px-2.5 py-0.5 rounded-full font-semibold ${c.is_paid ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(c.payment_status)} (R ${c.net_amount_zar})</span>
               <span class="px-2.5 py-0.5 rounded-full font-semibold bg-sky-100 text-[#0b4f8a]">Stage ${c.stage_order}/8: ${esc(c.stage_label)}</span>
             </div>
-            <h1 class="font-corporate-serif text-2xl font-semibold wits-navy-text mt-1.5">${esc(u.full_name)}</h1>
-            <p class="text-sm text-slate-600">${esc(u.email)} ${u.phone ? `&middot; ${esc(u.phone)}` : ''} &middot; ${esc(diag.faculty_name)} (${esc(diag.code)}) &middot; Cutoff: <strong>${esc(diag.cutoff)}</strong></p>
+            <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text mt-1.5">${esc(u.full_name)}</h1>
+            <p class="text-xs sm:text-sm text-slate-600 break-words">${esc(u.email)} ${u.phone ? `&middot; ${esc(u.phone)}` : ''} &middot; ${esc(diag.faculty_name)} (${esc(diag.code)}) &middot; Cutoff: <strong>${esc(diag.cutoff)}</strong></p>
           </div>
         </div>
 
-        <!-- 8-Stage Visual Pipeline -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <!-- Mobile Collapsible 8-Stage Visual Pipeline -->
+        <details class="sm:hidden rounded border border-slate-200 bg-slate-50 px-3.5 py-2">
+          <summary class="cursor-pointer flex items-center justify-between gap-2 text-xs font-semibold wits-navy-text">
+            <span class="truncate">${esc(c.stage_label)}</span>
+            <span class="text-slate-500 shrink-0">Stages &darr;</span>
+          </summary>
+          <div class="grid grid-cols-2 gap-1.5 pt-2 mt-2 border-t border-slate-200">
+            ${stages.map(st => {
+              const done = c.stage_order > st.order;
+              const cur = c.stage_order === st.order;
+              return `
+                <div class="p-2 rounded border text-xs font-semibold ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50 text-emerald-950 border-emerald-200' : 'bg-white text-slate-500 border-slate-200'}">
+                  ${done ? '&#10003; ' : ''}${esc(st.label)}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </details>
+
+        <!-- Tablet & Desktop 8-Stage Visual Pipeline -->
+        <div class="hidden sm:grid sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
           ${stages.map(st => {
             const done = c.stage_order > st.order;
             const cur = c.stage_order === st.order;
             return `
-              <div class="p-2.5 rounded-xl border text-left ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50 text-emerald-950 border-emerald-200' : 'bg-white/75 text-slate-500 border-slate-200'}">
-                <div class="text-[11px] font-bold">0${st.order} ${done ? '&#10003;' : ''}</div>
-                <div class="text-xs font-semibold mt-0.5 leading-snug">${esc(st.label)}</div>
+              <div class="p-2 rounded border text-xs font-semibold ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50 text-emerald-950 border-emerald-200' : 'bg-white text-slate-500 border-slate-200'}">
+                ${done ? '&#10003; ' : ''}${esc(st.label)}
               </div>
             `;
           }).join('')}
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left Column: Profile Summary, Stage Control, Forms & Questions -->
-        <div class="lg:col-span-7 space-y-6">
-          <!-- 1. Executive Profile Summary -->
-          <section class="corp-panel p-6 space-y-3">
-            <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Executive Profile Summary &amp; Diagnostic</h2>
-            <pre class="whitespace-pre-wrap font-sans text-sm text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-4">${esc(c.case_summary_text || diag.summary_text)}</pre>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+        <div class="lg:col-span-7 space-y-5">
+          <!-- Case Summary -->
+          <section class="corp-panel p-4 sm:p-6 space-y-3">
+            <div class="flex items-center gap-2.5">
+              <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="clipboard-list"></i></span>
+              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Case Summary</h2>
+            </div>
+            <pre class="whitespace-pre-wrap font-sans text-sm text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded p-3.5">${esc(c.case_summary_text || diag.summary_text)}</pre>
             ${c.application?.circumstanceNarrative ? `
-              <div class="text-sm space-y-1 pt-1">
-                <div class="font-semibold wits-navy-text text-xs uppercase tracking-wide">Client 2026 Narrative</div>
-                <p class="text-slate-600 leading-relaxed">${esc(c.application.circumstanceNarrative)}</p>
+              <div class="text-sm pt-1">
+                <strong class="font-semibold wits-navy-text">2026 Details:</strong>
+                <span class="text-slate-600"> ${esc(c.application.circumstanceNarrative)}</span>
               </div>
             ` : ''}
             ${c.application?.remediationPlan ? `
-              <div class="text-sm space-y-1 pt-1">
-                <div class="font-semibold wits-navy-text text-xs uppercase tracking-wide">Client 2027 Remediation Plan</div>
-                <p class="text-slate-600 leading-relaxed">${esc(c.application.remediationPlan)}</p>
+              <div class="text-sm pt-1">
+                <strong class="font-semibold wits-navy-text">2027 Plan:</strong>
+                <span class="text-slate-600"> ${esc(c.application.remediationPlan)}</span>
               </div>
             ` : ''}
           </section>
 
-          <!-- 2. Update Client Stage & Status -->
-          <form onsubmit="handleAdminUpdateStage(event)" class="corp-panel p-6 space-y-4">
-            <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Update Client Stage, Agent &amp; Status</h2>
+          <!-- Update Status -->
+          <form onsubmit="handleAdminUpdateStage(event)" class="corp-panel p-4 sm:p-6 space-y-4">
+            <div class="flex items-center gap-2.5">
+              <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="sliders-horizontal"></i></span>
+              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Update Status</h2>
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Stage</label>
@@ -443,19 +658,19 @@ function buildAdminClientProfileHtml(p) {
               <label class="block text-xs font-semibold text-slate-700 mb-1">Live Status Note (Visible in Client Profile)</label>
               <input id="admStatusNote" type="text" value="${esc(c.status_note)}" class="corp-input w-full px-3.5 py-2 text-sm rounded-lg" />
             </div>
-            <button type="submit" class="btn-corp-primary px-5 py-2.5 text-sm font-semibold">Save Stage &amp; Status Update</button>
+            <button type="submit" class="w-full sm:w-auto btn-corp-primary px-5 py-2.5 text-sm font-semibold tap-target inline-flex items-center justify-center">Save Stage &amp; Status Update</button>
           </form>
 
-          <!-- 3. Contact Client: Forms, Documents & Follow-Up Questions -->
-          <form onsubmit="handleAdminContactClient(event)" class="corp-panel p-6 space-y-4">
-            <div>
-              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Contact Client: Required Forms, Documents &amp; Follow-Up Questions</h2>
-              <p class="text-xs sm:text-sm text-slate-600 mt-0.5">Send the exact forms they must fill, documents to gather, and follow-up questions. Updates client profile to Stage 5 and emails them directly.</p>
+          <!-- Send Forms & Questions -->
+          <form onsubmit="handleAdminContactClient(event)" class="corp-panel p-4 sm:p-6 space-y-4">
+            <div class="flex items-center gap-2.5">
+              <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="send"></i></span>
+              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Send Forms &amp; Questions</h2>
             </div>
 
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Agent Message to Client</label>
-              <textarea id="admContactMsg" rows="3" class="corp-input w-full px-3.5 py-2 text-sm rounded-lg">${esc(adminState.agentMessageDraft)}</textarea>
+              <textarea id="admContactMsg" rows="3" placeholder="Write your message to the client..." class="corp-input w-full px-3.5 py-2 text-sm rounded-lg">${esc(adminState.agentMessageDraft)}</textarea>
             </div>
 
             <div class="space-y-2">
@@ -488,14 +703,14 @@ function buildAdminClientProfileHtml(p) {
               `).join('')}
             </div>
 
-            <button type="submit" class="btn-corp-primary px-5 py-2.5 text-sm font-semibold">Contact Client &amp; Send Forms / Questions &rarr;</button>
+            <button type="submit" class="w-full sm:w-auto btn-corp-primary px-5 py-2.5 text-sm font-semibold tap-target inline-flex items-center justify-center">Contact Client &amp; Send Forms / Questions &rarr;</button>
           </form>
 
-          <!-- 4. Appeal Letter & Final Compiled PDF Publisher -->
-          <div class="corp-panel p-6 space-y-4">
-            <div>
-              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Appeal Letter &amp; Final Compiled Application Publisher</h2>
-              <p class="text-xs sm:text-sm text-slate-600 mt-0.5">Edit the client's tailored Motivational Appeal Letter and final Wits Student Self-Service submission instructions, then publish the Final PDF Package directly to their profile and inbox.</p>
+          <!-- Appeal Letter & Final PDFs -->
+          <div class="corp-panel p-4 sm:p-6 space-y-4">
+            <div class="flex items-center gap-2.5">
+              <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="pen-tool"></i></span>
+              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Appeal Letter &amp; Final PDFs</h2>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Tailored Motivational Appeal Letter</label>
@@ -505,19 +720,22 @@ function buildAdminClientProfileHtml(p) {
               <label class="block text-xs font-semibold text-slate-700 mb-1">Final Submission Instructions (Included in Compiled Pack PDF &amp; Email)</label>
               <textarea id="admCompiledInstr" rows="6" class="corp-input w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-lg leading-relaxed">${esc(c.compiled_instructions_text)}</textarea>
             </div>
-            <div class="flex flex-wrap items-center gap-3">
-              <button type="button" onclick="handleAdminSaveLetter()" class="btn-corp-secondary px-4 py-2.5 text-sm font-semibold">Save Draft Letter</button>
-              <button type="button" onclick="handleAdminPublishFinal()" class="btn-corp-primary px-5 py-2.5 text-sm font-semibold">Publish Final PDF Package &amp; Email Client to Send &rarr;</button>
+            <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+              <button type="button" onclick="handleAdminSaveLetter()" class="btn-corp-secondary px-4 py-2.5 text-sm font-semibold tap-target inline-flex items-center justify-center">Save Draft Letter</button>
+              <button type="button" onclick="handleAdminPublishFinal()" class="btn-corp-primary px-5 py-2.5 text-sm font-semibold tap-target inline-flex items-center justify-center">Publish Final PDFs &amp; Email Client &rarr;</button>
             </div>
           </div>
         </div>
 
         <!-- Right Column: Uploaded Files, Messages & Email Audit Log -->
-        <div class="lg:col-span-5 space-y-6">
-          <section class="corp-panel p-6 space-y-4">
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Uploaded Documents (${files.length})</h2>
-              <label class="btn-corp-secondary px-3 py-1.5 text-xs font-semibold cursor-pointer">
+        <div class="lg:col-span-5 space-y-5 sm:space-y-6">
+          <section class="corp-panel p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="folder-open"></i></span>
+                <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Uploaded Documents (${files.length})</h2>
+              </div>
+              <label class="btn-corp-secondary px-3 py-1.5 text-xs font-semibold cursor-pointer tap-target inline-flex items-center">
                 + Attach Form for Client
                 <input type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" onchange="handleAdminUploadFile(this)" class="hidden" />
               </label>
@@ -535,8 +753,11 @@ function buildAdminClientProfileHtml(p) {
             </div>
           </section>
 
-          <section class="corp-panel p-6 space-y-3">
-            <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Case Messages Timeline (${messages.length})</h2>
+          <section class="corp-panel p-4 sm:p-6 space-y-3">
+            <div class="flex items-center gap-2.5">
+              <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="messages-square"></i></span>
+              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Case Messages Timeline (${messages.length})</h2>
+            </div>
             <div class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
               ${messages.map(m => `
                 <div class="p-3 rounded-xl text-xs ${m.sender_role === 'client' ? 'bg-sky-50 border border-sky-200' : 'bg-slate-50 border border-slate-200'}">
@@ -550,8 +771,11 @@ function buildAdminClientProfileHtml(p) {
             </div>
           </section>
 
-          <section class="corp-panel p-6 space-y-3">
-            <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Email Outbox Log (${emails.length})</h2>
+          <section class="corp-panel p-4 sm:p-6 space-y-3">
+            <div class="flex items-center gap-2.5">
+              <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="mail"></i></span>
+              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Email Outbox Log (${emails.length})</h2>
+            </div>
             <div class="divide-y divide-slate-200 max-h-96 overflow-y-auto pr-1">
               ${emails.map(em => `
                 <details class="py-2.5">

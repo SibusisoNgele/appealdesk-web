@@ -27,7 +27,7 @@ class DBConnection:
             import psycopg2
             import psycopg2.extras
 
-            self.conn = psycopg2.connect(get_database_url())
+            self.conn = psycopg2.connect(get_database_url(), connect_timeout=10)
             self._dict_cursor_cls = psycopg2.extras.RealDictCursor
         else:
             path = get_sqlite_path()
@@ -135,6 +135,7 @@ def _ddl_statements(pg: bool) -> list[str]:
             code_hash TEXT NOT NULL,
             expires_at TEXT NOT NULL,
             used {bool_int} NOT NULL DEFAULT 0,
+            attempts {bool_int} NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         )
         """,
@@ -231,6 +232,24 @@ def ensure_initialized() -> None:
             for ddl in _ddl_statements(db.pg):
                 db.execute(ddl)
 
+            # Safe migration for existing databases created before `attempts` was added to `otp_codes`
+            try:
+                if db.pg:
+                    db.execute("ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
+                else:
+                    cols = [r.get("name") for r in db.fetchall("PRAGMA table_info(otp_codes)")]
+                    if "attempts" not in cols:
+                        db.execute("ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+            except Exception:
+                pass
+
+            # Create helpful lookup indexes for production performance
+            try:
+                db.execute("CREATE INDEX IF NOT EXISTS idx_otp_email_purpose ON otp_codes (email, purpose)")
+                db.execute("CREATE INDEX IF NOT EXISTS idx_cases_updated_at ON cases (updated_at)")
+            except Exception:
+                pass
+
             # Seed default Admin account if absent
             admin_email, admin_pw = get_admin_seed_credentials()
             existing_admin = db.fetchone("SELECT id FROM users WHERE email = ?", (admin_email,))
@@ -243,11 +262,28 @@ def ensure_initialized() -> None:
                     (admin_email, "Lead Readmissions Administrator", hash_password(admin_pw), now, now),
                 )
 
-            # Seed 2 realistic demo client profiles only in local dev when no client exists yet
-            if should_seed_demo_clients():
+            # Remove any legacy seeded demo student accounts so only real customers exist
+            if not should_seed_demo_clients():
+                demo_emails = ("lerato.mokoena@students.wits.ac.za", "thabo.nkosi@students.wits.ac.za")
+                db.execute("DELETE FROM email_logs WHERE to_email IN (?, ?)", demo_emails)
+                db.execute("DELETE FROM otp_codes WHERE email IN (?, ?)", demo_emails)
+                db.execute("DELETE FROM users WHERE email IN (?, ?) AND role = 'client'", demo_emails)
+            else:
                 client_count_row = db.fetchone("SELECT COUNT(*) AS cnt FROM users WHERE role = 'client'")
                 if int((client_count_row or {}).get("cnt", 0)) == 0:
                     _seed_demo_clients(db, now, hash_password, DEFAULT_FACULTIES, build_case_diagnostic, draft_appeal_letter, default_submission_instructions)
+
+            # Strip any legacy em dashes from persisted local SQLite demo records
+            if not db.pg:
+                em = "\u2014"
+                db.execute(
+                    "UPDATE cases SET case_summary_text = REPLACE(case_summary_text, ?, ' - '), appeal_letter_text = REPLACE(appeal_letter_text, ?, ' - '), compiled_instructions_text = REPLACE(compiled_instructions_text, ?, ': ') WHERE case_summary_text LIKE ? OR appeal_letter_text LIKE ? OR compiled_instructions_text LIKE ?",
+                    (em, em, em, f"%{em}%", f"%{em}%", f"%{em}%"),
+                )
+                db.execute(
+                    "UPDATE email_logs SET subject = REPLACE(subject, ?, ': '), body_text = REPLACE(body_text, ?, '-'), body_html = REPLACE(REPLACE(body_html, ?, ': '), '&mdash;', ': ') WHERE subject LIKE ? OR body_text LIKE ? OR body_html LIKE ? OR body_html LIKE '%&mdash;%'",
+                    (em, em, em, f"%{em}%", f"%{em}%", f"%{em}%"),
+                )
 
         _SCHEMA_INITIALIZED = True
 

@@ -14,6 +14,7 @@ from backend.auth import (
     hash_password,
     is_otp_expired,
     make_set_cookie_header,
+    normalize_otp_input,
     parse_cookies,
     verify_google_id_token,
     verify_password,
@@ -32,8 +33,16 @@ from backend.case_engine import (
     draft_appeal_letter,
     generate_ticket_ref,
 )
-from backend.config import ROOT_DIR, get_gmail_config, get_public_config, get_yoco_config
-from backend.db import DBConnection, ensure_initialized, utc_now_iso
+from backend.config import (
+    ROOT_DIR,
+    get_admin_diagnostics,
+    get_mail_config,
+    get_public_config,
+    get_require_email_otp,
+    get_yoco_config,
+    is_production,
+)
+from backend.db import DBConnection, ensure_initialized, is_postgres, utc_now_iso
 from backend.mailer import (
     send_agent_contact_email,
     send_case_understanding_email,
@@ -46,6 +55,8 @@ from backend.payments import create_yoco_checkout, verify_yoco_webhook_signature
 from backend.pdf_generator import generate_case_pdf
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB per uploaded document
+MAX_OTP_ATTEMPTS = 5
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 
 
 def _safe_json(text: Optional[str], fallback: Any) -> Any:
@@ -58,13 +69,28 @@ def _safe_json(text: Optional[str], fallback: Any) -> Any:
 
 
 def _get_origin(headers) -> str:
-    proto = headers.get("X-Forwarded-Proto") or "http"
-    host = headers.get("X-Forwarded-Host") or headers.get("Host") or "127.0.0.1:8000"
+    raw_proto = headers.get("X-Forwarded-Proto") or "http"
+    proto = raw_proto.split(",")[0].strip().lower() or "http"
+    raw_host = headers.get("X-Forwarded-Host") or headers.get("Host") or "127.0.0.1:8000"
+    host = raw_host.split(",")[0].strip() or "127.0.0.1:8000"
     return f"{proto}://{host}"
 
 
 def _is_https(headers) -> bool:
-    return (headers.get("X-Forwarded-Proto") or "").lower() == "https"
+    raw_proto = headers.get("X-Forwarded-Proto") or ""
+    proto = raw_proto.split(",")[0].strip().lower()
+    if proto == "https":
+        return True
+    return False
+
+
+def _is_email_otp_enforced() -> bool:
+    mode = get_require_email_otp()
+    if mode == "true":
+        return True
+    if mode == "false":
+        return False
+    return bool(get_mail_config().get("configured"))
 
 
 def _send_json(handler, status: int, data: dict, cookies: Optional[list[str]] = None) -> None:
@@ -137,6 +163,7 @@ def _ensure_case_for_client(db: DBConnection, user: dict) -> dict:
     fac = DEFAULT_FACULTIES.get(fac_key, DEFAULT_FACULTIES["Science"])
     ticket_ref = generate_ticket_ref(fac_key)
     now = utc_now_iso()
+    initial_app = {"faculty": user["preferred_faculty"]} if user.get("preferred_faculty") else {}
     cid = db.insert_returning_id(
         """
         INSERT INTO cases (
@@ -148,10 +175,10 @@ def _ensure_case_for_client(db: DBConnection, user: dict) -> dict:
         (
             user["id"],
             ticket_ref,
-            "Account verified. Complete your comprehensive appeal application to receive your personalized case review.",
+            "Account ready. Complete your appeal application to receive your personalized case review.",
             fac["agent_email"],
             fac["desk_name"],
-            json.dumps({"faculty": fac_key, "overallCode": "MRNM", "examCycle": "Normal"}),
+            json.dumps(initial_app),
             now,
             now,
         ),
@@ -167,7 +194,6 @@ def _serialize_case_bundle(db: DBConnection, user: dict, case_row: dict, include
     app = _safe_json(case_row.get("application_json"), {})
     forms = _safe_json(case_row.get("agent_forms_json"), [])
     questions = _safe_json(case_row.get("agent_questions_json"), [])
-    diag = build_case_diagnostic(user.get("full_name") or "Student", app)
     stage_meta = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])
 
     messages = db.fetchall(
@@ -178,6 +204,8 @@ def _serialize_case_bundle(db: DBConnection, user: dict, case_row: dict, include
         "SELECT id, uploaded_by_role, uploader_name, category, filename, mime_type, size_bytes, created_at FROM case_files WHERE case_id = ? ORDER BY id DESC",
         (case_row["id"],),
     )
+    uploaded_cats = {str(f.get("category") or "client_upload") for f in files}
+    diag = build_case_diagnostic(user.get("full_name") or "Student", app, uploaded_categories=uploaded_cats)
     emails = db.fetchall(
         "SELECT id, to_email, subject, template_key, body_text, attachment_name, delivery_status, error_message, created_at FROM email_logs WHERE user_id = ? OR case_id = ? ORDER BY id DESC LIMIT 25",
         (user["id"], case_row["id"]),
@@ -254,8 +282,8 @@ def _complete_payment_and_connect_agent(
 
     existing_forms = _safe_json(case_row.get("agent_forms_json"), [])
     existing_qs = _safe_json(case_row.get("agent_questions_json"), [])
-    forms_to_save = existing_forms if existing_forms else default_agent_forms(app)
-    qs_to_save = existing_qs if existing_qs else default_agent_questions(app)
+    forms_to_save = existing_forms if isinstance(existing_forms, list) else []
+    qs_to_save = existing_qs if isinstance(existing_qs, list) else []
 
     status_note = f"Payment cleared ({payment_ref}). Connected with {fac['lead_agent']} ({fac['desk_name']}), who will review your case and guide your appeal."
     next_stage = case_row.get("stage")
@@ -307,7 +335,7 @@ def _complete_payment_and_connect_agent(
     return email_info
 
 
-_PUBLIC_STATIC_FILES = {"index.html", "admin.html", "robots.txt", "sitemap.xml"}
+_PUBLIC_STATIC_FILES = {"index.html", "admin.html", "manifest.webmanifest", "robots.txt", "sitemap.xml"}
 _PUBLIC_STATIC_DIRS = ("css/", "js/", "assets/")
 
 
@@ -411,6 +439,16 @@ def handle_api_request(handler, method: str) -> None:
         # CLIENT AUTH: REGISTER, OTP VERIFY, RESEND, GOOGLE, LOGIN, RESET
         # ------------------------------------------------------------------
         if method == "POST" and path == "/api/auth/register":
+            if is_production() and bool(re.search(r"vercel", origin, re.I) or True) and (not is_postgres()) and bool(__import__("os").environ.get("VERCEL")):
+                return _send_json(
+                    handler,
+                    503,
+                    {
+                        "ok": False,
+                        "error": "Database connection is not configured yet. Connect PostgreSQL (DATABASE_URL or POSTGRES_URL) in Vercel Settings to enable live customer accounts.",
+                    },
+                )
+
             body = _read_json_body(handler)
             full_name = (body.get("fullName") or body.get("full_name") or "").strip()
             email = (body.get("email") or "").strip().lower()
@@ -419,106 +457,83 @@ def handle_api_request(handler, method: str) -> None:
             phone = (body.get("phone") or "").strip()
             needs_help = 1 if body.get("needsAppealHelp", True) else 0
 
-            if not full_name or len(full_name) < 2:
-                return _send_json(handler, 400, {"ok": False, "error": "Please enter your full name."})
-            if not email or "@" not in email or "." not in email:
+            if not full_name or len(full_name) < 2 or len(full_name) > 120:
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter your full name (at least 2 characters)."})
+            if not email or len(email) > 180 or not _EMAIL_RE.match(email):
                 return _send_json(handler, 400, {"ok": False, "error": "Please enter a valid email address."})
             if len(password) < 6:
                 return _send_json(handler, 400, {"ok": False, "error": "Password must be at least 6 characters long."})
+            if len(password) > 128:
+                return _send_json(handler, 400, {"ok": False, "error": "Password is too long (maximum 128 characters)."})
             if faculty not in DEFAULT_FACULTIES:
                 faculty = "Science"
 
+            use_otp = _is_email_otp_enforced()
+            otp_mode = get_require_email_otp()
             now = utc_now_iso()
+
             with DBConnection() as db:
                 existing = db.fetchone("SELECT id, email_verified, role FROM users WHERE email = ?", (email,))
                 if existing and existing.get("role") == "admin":
-                    return _send_json(handler, 409, {"ok": False, "error": "This email belongs to an administrator account."})
+                    return _send_json(handler, 409, {"ok": False, "error": "This email is reserved. Please register with your personal or student email address."})
                 if existing and existing.get("email_verified"):
                     return _send_json(handler, 409, {"ok": False, "error": "An account with this email already exists. Please sign in or reset your password."})
 
                 pw_hash = hash_password(password)
+                verified_flag = 0 if use_otp else 1
+
                 if existing:
                     uid = existing["id"]
                     db.execute(
-                        "UPDATE users SET full_name = ?, password_hash = ?, preferred_faculty = ?, phone = ?, needs_appeal_help = ?, updated_at = ? WHERE id = ?",
-                        (full_name, pw_hash, faculty, phone, needs_help, now, uid),
+                        "UPDATE users SET full_name = ?, password_hash = ?, email_verified = ?, preferred_faculty = ?, phone = ?, needs_appeal_help = ?, updated_at = ? WHERE id = ?",
+                        (full_name, pw_hash, verified_flag, faculty, phone, needs_help, now, uid),
                     )
                 else:
                     uid = db.insert_returning_id(
                         """
                         INSERT INTO users (email, full_name, password_hash, role, auth_provider, email_verified, needs_appeal_help, preferred_faculty, phone, created_at, updated_at)
-                        VALUES (?, ?, ?, 'client', 'email', 0, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, 'client', 'email', ?, ?, ?, ?, ?, ?)
                         """,
-                        (email, full_name, pw_hash, needs_help, faculty, phone, now, now),
+                        (email, full_name, pw_hash, verified_flag, needs_help, faculty, phone, now, now),
                     )
 
-                db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = 'signup'", (email,))
-                otp_code, otp_hash, expires_at = generate_otp()
-                db.execute(
-                    "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, 'signup', ?, ?, 0, ?)",
-                    (email, otp_hash, expires_at, now),
-                )
-                email_res = send_otp_email(db, email, full_name, otp_code, purpose="signup", user_id=uid)
+                # Mode A: Email OTP verification is active
+                if use_otp:
+                    db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = 'signup'", (email,))
+                    otp_code, otp_hash, expires_at = generate_otp()
+                    db.execute(
+                        "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, 'signup', ?, ?, 0, 0, ?)",
+                        (email, otp_hash, expires_at, now),
+                    )
+                    email_res = send_otp_email(db, email, full_name, otp_code, purpose="signup", user_id=uid)
+                    if not email_res.get("sent_ok"):
+                        if otp_mode == "true":
+                            return _send_json(
+                                handler,
+                                503,
+                                {
+                                    "ok": False,
+                                    "error": "We could not deliver a verification code to your email right now. Please check your email address or try again in a moment.",
+                                },
+                            )
+                        # In 'auto' mode, if outbound SMTP temporarily fails, activate the account directly so the customer is never locked out
+                        db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?", (now, uid))
+                        use_otp = False
+                    else:
+                        return _send_json(
+                            handler,
+                            200,
+                            {
+                                "ok": True,
+                                "email": email,
+                                "requiresOtp": True,
+                                "emailDelivery": email_res["delivery_status"],
+                                "message": f"We sent a 6-digit verification code to {email}. Enter it below to activate your account.",
+                            },
+                        )
 
-            resp = {
-                "ok": True,
-                "email": email,
-                "requiresOtp": True,
-                "emailDelivery": email_res["delivery_status"],
-                "message": (
-                    f"We sent a 6-digit verification OTP to {email}. Enter it below to verify your account."
-                    if email_res["delivery_status"] == "sent_gmail"
-                    else f"OTP generated for {email}. Add GMAIL_USER & GMAIL_APP_PASSWORD in .env for real inbox delivery."
-                ),
-            }
-            if email_res["delivery_status"] != "sent_gmail":
-                resp["devOtpPreview"] = otp_code
-            return _send_json(handler, 200, resp)
-
-        if method == "POST" and path == "/api/auth/resend-otp":
-            body = _read_json_body(handler)
-            email = (body.get("email") or "").strip().lower()
-            purpose = "reset" if body.get("purpose") == "reset" else "signup"
-            now = utc_now_iso()
-            with DBConnection() as db:
-                user = db.fetchone("SELECT id, full_name, email FROM users WHERE email = ? AND role = 'client'", (email,))
-                if not user:
-                    return _send_json(handler, 404, {"ok": False, "error": "No client account found for that email."})
-                db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = ?", (email, purpose))
-                otp_code, otp_hash, expires_at = generate_otp()
-                db.execute(
-                    "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
-                    (email, purpose, otp_hash, expires_at, now),
-                )
-                email_res = send_otp_email(db, email, user["full_name"], otp_code, purpose=purpose, user_id=user["id"])
-            resp = {
-                "ok": True,
-                "emailDelivery": email_res["delivery_status"],
-                "message": f"A new 6-digit OTP has been sent to {email}.",
-            }
-            if email_res["delivery_status"] != "sent_gmail":
-                resp["devOtpPreview"] = otp_code
-            return _send_json(handler, 200, resp)
-
-        if method == "POST" and path == "/api/auth/verify-otp":
-            body = _read_json_body(handler)
-            email = (body.get("email") or "").strip().lower()
-            otp = (body.get("otp") or "").strip()
-            if not email or len(otp) != 6:
-                return _send_json(handler, 400, {"ok": False, "error": "Please enter your email and 6-digit OTP code."})
-
-            now = utc_now_iso()
-            with DBConnection() as db:
-                otp_row = db.fetchone(
-                    "SELECT * FROM otp_codes WHERE email = ? AND purpose = 'signup' AND used = 0 ORDER BY id DESC LIMIT 1",
-                    (email,),
-                )
-                if not otp_row or is_otp_expired(otp_row["expires_at"]) or otp_row["code_hash"] != hash_otp(otp):
-                    return _send_json(handler, 400, {"ok": False, "error": "Invalid or expired OTP code. Please try again or request a new code."})
-
-                db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
-                db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE email = ?", (now, email))
-                user = db.fetchone("SELECT * FROM users WHERE email = ? AND role = 'client'", (email,))
+                # Mode B: Instant verified account creation (no OTP wall)
+                user = db.fetchone("SELECT * FROM users WHERE id = ?", (uid,))
                 case_row = _ensure_case_for_client(db, user)
                 welcome_res = send_welcome_email(db, user["email"], user["full_name"], case_row["ticket_ref"], user["id"], case_row["id"], origin)
                 bundle = _serialize_case_bundle(db, user, case_row)
@@ -530,7 +545,94 @@ def handle_api_request(handler, method: str) -> None:
                 200,
                 {
                     "ok": True,
-                    "message": "Account verified! Your Welcome Email has been sent to guide you through your comprehensive appeal application.",
+                    "email": email,
+                    "requiresOtp": False,
+                    "authenticated": True,
+                    "welcomeEmailDelivery": welcome_res["delivery_status"],
+                    "message": "Account created! Complete your appeal form below to get your case review.",
+                    "profile": bundle,
+                },
+                cookies=[cookie],
+            )
+
+        if method == "POST" and path == "/api/auth/resend-otp":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            purpose = "reset" if body.get("purpose") == "reset" else "signup"
+            if not email or not _EMAIL_RE.match(email):
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter a valid email address."})
+            now = utc_now_iso()
+            with DBConnection() as db:
+                user = db.fetchone("SELECT id, full_name, email FROM users WHERE email = ? AND role = 'client'", (email,))
+                if not user:
+                    return _send_json(handler, 404, {"ok": False, "error": "No account found for that email address."})
+                db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = ?", (email, purpose))
+                otp_code, otp_hash, expires_at = generate_otp()
+                db.execute(
+                    "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)",
+                    (email, purpose, otp_hash, expires_at, now),
+                )
+                email_res = send_otp_email(db, email, user["full_name"], otp_code, purpose=purpose, user_id=user["id"])
+            if not email_res.get("sent_ok"):
+                return _send_json(
+                    handler,
+                    503,
+                    {"ok": False, "error": "Could not send verification email right now. Please try again shortly."},
+                )
+            return _send_json(
+                handler,
+                200,
+                {
+                    "ok": True,
+                    "emailDelivery": email_res["delivery_status"],
+                    "message": f"A new 6-digit verification code has been sent to {email}.",
+                },
+            )
+
+        if method == "POST" and path == "/api/auth/verify-otp":
+            body = _read_json_body(handler)
+            email = (body.get("email") or "").strip().lower()
+            otp = normalize_otp_input(body.get("otp") or "")
+            if not email or len(otp) != 6 or not otp.isdigit():
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter your email and 6-digit verification code."})
+
+            now = utc_now_iso()
+            with DBConnection() as db:
+                otp_row = db.fetchone(
+                    "SELECT * FROM otp_codes WHERE email = ? AND purpose = 'signup' AND used = 0 ORDER BY id DESC LIMIT 1",
+                    (email,),
+                )
+                if not otp_row or is_otp_expired(otp_row["expires_at"]):
+                    return _send_json(handler, 400, {"ok": False, "error": "This verification code has expired. Click Resend Code to get a new 6-digit code."})
+                attempts = int(otp_row.get("attempts") or 0)
+                if attempts >= MAX_OTP_ATTEMPTS:
+                    db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
+                    return _send_json(handler, 429, {"ok": False, "error": "Too many incorrect attempts. Click Resend Code to request a fresh 6-digit code."})
+                if otp_row["code_hash"] != hash_otp(otp):
+                    new_attempts = attempts + 1
+                    db.execute(
+                        "UPDATE otp_codes SET attempts = ?, used = ? WHERE id = ?",
+                        (new_attempts, 1 if new_attempts >= MAX_OTP_ATTEMPTS else 0, otp_row["id"]),
+                    )
+                    return _send_json(handler, 400, {"ok": False, "error": "Incorrect 6-digit verification code. Please check your email and try again."})
+
+                db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
+                db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE email = ?", (now, email))
+                user = db.fetchone("SELECT * FROM users WHERE email = ? AND role = 'client'", (email,))
+                if not user:
+                    return _send_json(handler, 404, {"ok": False, "error": "Account not found. Please create your account again."})
+                case_row = _ensure_case_for_client(db, user)
+                welcome_res = send_welcome_email(db, user["email"], user["full_name"], case_row["ticket_ref"], user["id"], case_row["id"], origin)
+                bundle = _serialize_case_bundle(db, user, case_row)
+
+            token = create_session_token(user["id"], user["email"], "client")
+            cookie = make_set_cookie_header(CLIENT_COOKIE_NAME, token, secure=is_https)
+            return _send_json(
+                handler,
+                200,
+                {
+                    "ok": True,
+                    "message": "Account verified! Complete your appeal form below to get started.",
                     "welcomeEmailDelivery": welcome_res["delivery_status"],
                     "profile": bundle,
                 },
@@ -540,9 +642,8 @@ def handle_api_request(handler, method: str) -> None:
         if method == "POST" and path == "/api/auth/google":
             body = _read_json_body(handler)
             credential = (body.get("credential") or "").strip()
-            faculty = (body.get("faculty") or "Science").strip()
-            if faculty not in DEFAULT_FACULTIES:
-                faculty = "Science"
+            raw_faculty = (body.get("faculty") or "").strip()
+            faculty = raw_faculty if raw_faculty in DEFAULT_FACULTIES else ""
             try:
                 g_info = verify_google_id_token(credential)
             except ValueError as exc:
@@ -598,12 +699,36 @@ def handle_api_request(handler, method: str) -> None:
             body = _read_json_body(handler)
             email = (body.get("email") or "").strip().lower()
             password = body.get("password") or ""
+            now = utc_now_iso()
             with DBConnection() as db:
                 user = db.fetchone("SELECT * FROM users WHERE email = ? AND role = 'client'", (email,))
                 if not user or not verify_password(password, user.get("password_hash") or ""):
+                    if user and user.get("auth_provider") == "google" and not user.get("password_hash"):
+                        return _send_json(handler, 401, {"ok": False, "error": "This account was created with Google Sign-In. Please sign in with Google or reset your password."})
                     return _send_json(handler, 401, {"ok": False, "error": "Incorrect email or password."})
                 if not user.get("email_verified"):
-                    return _send_json(handler, 403, {"ok": False, "requiresOtp": True, "email": email, "error": "Please verify your account with the 6-digit OTP sent to your email."})
+                    if _is_email_otp_enforced():
+                        db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = 'signup'", (email,))
+                        otp_code, otp_hash, expires_at = generate_otp()
+                        db.execute(
+                            "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, 'signup', ?, ?, 0, 0, ?)",
+                            (email, otp_hash, expires_at, now),
+                        )
+                        email_res = send_otp_email(db, email, user["full_name"], otp_code, purpose="signup", user_id=user["id"])
+                        if email_res.get("sent_ok"):
+                            return _send_json(
+                                handler,
+                                403,
+                                {
+                                    "ok": False,
+                                    "requiresOtp": True,
+                                    "email": email,
+                                    "error": f"Please verify your email. We just sent a fresh 6-digit verification code to {email}.",
+                                },
+                            )
+                    # When OTP email is not enforced, activate on valid password login
+                    db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?", (now, user["id"]))
+                    user["email_verified"] = 1
                 case_row = _ensure_case_for_client(db, user)
                 bundle = _serialize_case_bundle(db, user, case_row)
 
@@ -627,49 +752,79 @@ def handle_api_request(handler, method: str) -> None:
         if method == "POST" and path == "/api/auth/forgot-password":
             body = _read_json_body(handler)
             email = (body.get("email") or "").strip().lower()
-            if not email or "@" not in email:
-                return _send_json(handler, 400, {"ok": False, "error": "Please enter your account email address."})
+            if not email or not _EMAIL_RE.match(email):
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter a valid account email address."})
+
+            mail_cfg = get_mail_config()
+            if not mail_cfg["configured"]:
+                return _send_json(
+                    handler,
+                    503,
+                    {
+                        "ok": False,
+                        "error": "Password reset email service is not active yet. Please contact support@appealdesk.co.za for immediate password assistance.",
+                    },
+                )
 
             now = utc_now_iso()
-            dev_otp = None
-            delivery = "local_preview"
+            delivery = "not_sent"
             with DBConnection() as db:
                 user = db.fetchone("SELECT id, full_name, email FROM users WHERE email = ? AND role = 'client'", (email,))
                 if user:
                     db.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = 'reset'", (email,))
                     otp_code, otp_hash, expires_at = generate_otp()
                     db.execute(
-                        "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, 'reset', ?, ?, 0, ?)",
+                        "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, 'reset', ?, ?, 0, 0, ?)",
                         (email, otp_hash, expires_at, now),
                     )
                     res = send_otp_email(db, email, user["full_name"], otp_code, purpose="reset", user_id=user["id"])
                     delivery = res["delivery_status"]
-                    if delivery != "sent_gmail":
-                        dev_otp = otp_code
-            resp = {
-                "ok": True,
-                "emailDelivery": delivery,
-                "message": f"If an account exists for {email}, a 6-digit password reset OTP has been sent.",
-            }
-            if dev_otp:
-                resp["devOtpPreview"] = dev_otp
-            return _send_json(handler, 200, resp)
+                    if not res.get("sent_ok"):
+                        return _send_json(
+                            handler,
+                            503,
+                            {"ok": False, "error": "We could not send the password reset email right now. Please try again shortly."},
+                        )
+            return _send_json(
+                handler,
+                200,
+                {
+                    "ok": True,
+                    "emailDelivery": delivery,
+                    "message": f"If an account exists for {email}, a 6-digit password reset code has been sent to your inbox.",
+                },
+            )
 
         if method == "POST" and path == "/api/auth/reset-password":
             body = _read_json_body(handler)
             email = (body.get("email") or "").strip().lower()
-            otp = (body.get("otp") or "").strip()
+            otp = normalize_otp_input(body.get("otp") or "")
             new_pw = body.get("newPassword") or body.get("password") or ""
+            if not email or len(otp) != 6 or not otp.isdigit():
+                return _send_json(handler, 400, {"ok": False, "error": "Please enter your email and 6-digit reset code."})
             if len(new_pw) < 6:
                 return _send_json(handler, 400, {"ok": False, "error": "New password must be at least 6 characters long."})
+            if len(new_pw) > 128:
+                return _send_json(handler, 400, {"ok": False, "error": "Password is too long (maximum 128 characters)."})
             now = utc_now_iso()
             with DBConnection() as db:
                 otp_row = db.fetchone(
                     "SELECT * FROM otp_codes WHERE email = ? AND purpose = 'reset' AND used = 0 ORDER BY id DESC LIMIT 1",
                     (email,),
                 )
-                if not otp_row or is_otp_expired(otp_row["expires_at"]) or otp_row["code_hash"] != hash_otp(otp):
-                    return _send_json(handler, 400, {"ok": False, "error": "Invalid or expired reset OTP code."})
+                if not otp_row or is_otp_expired(otp_row["expires_at"]):
+                    return _send_json(handler, 400, {"ok": False, "error": "This reset code has expired. Please request a new reset code."})
+                attempts = int(otp_row.get("attempts") or 0)
+                if attempts >= MAX_OTP_ATTEMPTS:
+                    db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
+                    return _send_json(handler, 429, {"ok": False, "error": "Too many incorrect attempts. Please request a new reset code."})
+                if otp_row["code_hash"] != hash_otp(otp):
+                    new_attempts = attempts + 1
+                    db.execute(
+                        "UPDATE otp_codes SET attempts = ?, used = ? WHERE id = ?",
+                        (new_attempts, 1 if new_attempts >= MAX_OTP_ATTEMPTS else 0, otp_row["id"]),
+                    )
+                    return _send_json(handler, 400, {"ok": False, "error": "Incorrect 6-digit reset code. Please check your email and try again."})
                 db.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
                 db.execute(
                     "UPDATE users SET password_hash = ?, email_verified = 1, updated_at = ? WHERE email = ? AND role = 'client'",
@@ -693,12 +848,19 @@ def handle_api_request(handler, method: str) -> None:
                 if method == "POST" and path == "/api/client/application":
                     body = _read_json_body(handler)
                     app = body.get("application") or body
+                    existing_app = _safe_json(case_row.get("application_json"), {})
+                    if "witsChecklist" not in app and isinstance(existing_app.get("witsChecklist"), dict):
+                        app["witsChecklist"] = existing_app["witsChecklist"]
+                    if "healthSubChecks" not in app and isinstance(existing_app.get("healthSubChecks"), dict):
+                        app["healthSubChecks"] = existing_app["healthSubChecks"]
                     fac_key = app.get("faculty") or user.get("preferred_faculty") or "Science"
                     if fac_key not in DEFAULT_FACULTIES:
                         fac_key = "Science"
                     app["faculty"] = fac_key
                     fac = DEFAULT_FACULTIES[fac_key]
-                    diag = build_case_diagnostic(user["full_name"], app)
+                    existing_files = db.fetchall("SELECT category FROM case_files WHERE case_id = ?", (case_row["id"],))
+                    uploaded_cats = {str(f.get("category") or "client_upload") for f in existing_files}
+                    diag = build_case_diagnostic(user["full_name"], app, uploaded_categories=uploaded_cats)
                     now = utc_now_iso()
 
                     current_order = STAGE_BY_KEY.get(case_row.get("stage"), STAGES[0])["order"]
@@ -747,7 +909,7 @@ def handle_api_request(handler, method: str) -> None:
                         200,
                         {
                             "ok": True,
-                            "message": "Application submitted! We sent a personalized email summarizing your case — please select your advisory plan next.",
+                            "message": "Application submitted! We sent a personalized email summarizing your case. Please select your advisory plan next.",
                             "emailDelivery": email_res["delivery_status"],
                             "profile": _serialize_case_bundle(db, user, case_row),
                         },
@@ -818,13 +980,10 @@ def handle_api_request(handler, method: str) -> None:
                     if not yoco_cfg["configured"]:
                         return _send_json(
                             handler,
-                            200,
+                            503,
                             {
-                                "ok": True,
-                                "yocoConfigured": False,
-                                "testCheckoutAvailable": True,
-                                "message": "YOCO_SECRET_KEY is not set in .env yet. Add your sk_test_... / sk_live_... key for live Yoco redirect, or use Test Confirmation below.",
-                                "profile": _serialize_case_bundle(db, user, case_row),
+                                "ok": False,
+                                "error": "Online card checkout is being finalized. If eligible, apply your waiver code above or contact support@appealdesk.co.za.",
                             },
                         )
 
@@ -858,14 +1017,12 @@ def handle_api_request(handler, method: str) -> None:
 
                 if method == "POST" and path == "/api/client/checkout/confirm":
                     body = _read_json_body(handler)
-                    yoco_cfg = get_yoco_config()
                     is_return = bool(body.get("fromYocoSuccess"))
-                    # Allow confirming on return from Yoco successUrl (especially in local dev before webhook tunnel) or test mode
-                    if not is_return and not yoco_cfg["is_test_mode"]:
-                        return _send_json(handler, 403, {"ok": False, "error": "In live Yoco mode, payments are confirmed by Yoco checkout return or webhook."})
+                    checkout_id = (case_row.get("yoco_checkout_id") or "").strip()
+                    if not is_return or not checkout_id:
+                        return _send_json(handler, 403, {"ok": False, "error": "Payments are confirmed automatically upon completing Yoco checkout."})
                     if case_row.get("payment_status") not in ("Paid", "Waiver Applied"):
-                        ref = case_row.get("yoco_checkout_id") or f"YOCO-TEST-{case_row['id']}"
-                        _complete_payment_and_connect_agent(db, user, case_row, ref, "Paid", origin)
+                        _complete_payment_and_connect_agent(db, user, case_row, checkout_id, "Paid", origin)
                     case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                     return _send_json(
                         handler,
@@ -929,10 +1086,46 @@ def handle_api_request(handler, method: str) -> None:
                     db.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (now, case_row["id"]))
                     return _send_json(handler, 200, {"ok": True, "profile": _serialize_case_bundle(db, user, case_row)})
 
+                if method == "POST" and path == "/api/client/checklist":
+                    body = _read_json_body(handler)
+                    app = _safe_json(case_row.get("application_json"), {})
+                    checklist = app.get("witsChecklist") if isinstance(app.get("witsChecklist"), dict) else {}
+                    subchecks = app.get("healthSubChecks") if isinstance(app.get("healthSubChecks"), dict) else {}
+                    if isinstance(body.get("witsChecklist"), dict):
+                        checklist = {str(k): bool(v) for k, v in body["witsChecklist"].items()}
+                    if isinstance(body.get("healthSubChecks"), dict):
+                        subchecks = {str(k): bool(v) for k, v in body["healthSubChecks"].items()}
+                    app["witsChecklist"] = checklist
+                    app["healthSubChecks"] = subchecks
+                    if "health_form_9fields" in checklist:
+                        app["hasHealthForm"] = bool(checklist["health_form_9fields"])
+                    if "nplus2_funding_2027" in checklist:
+                        app["hasFunding2027"] = bool(checklist["nplus2_funding_2027"])
+                    now = utc_now_iso()
+                    existing_files = db.fetchall("SELECT category FROM case_files WHERE case_id = ?", (case_row["id"],))
+                    uploaded_cats = {str(f.get("category") or "client_upload") for f in existing_files}
+                    diag = build_case_diagnostic(user["full_name"], app, uploaded_categories=uploaded_cats)
+                    db.execute(
+                        "UPDATE cases SET application_json = ?, case_summary_text = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps(app), diag["summary_text"], now, case_row["id"]),
+                    )
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                    return _send_json(handler, 200, {"ok": True, "profile": _serialize_case_bundle(db, user, case_row)})
+
                 if method == "POST" and path == "/api/client/files":
                     body = _read_json_body(handler)
                     filename = (body.get("filename") or "document.pdf").strip()
                     mime_type = (body.get("mimeType") or "application/pdf").strip()
+                    raw_category = (body.get("category") or "client_upload").strip().lower()
+                    allowed_categories = {
+                        "transcript",
+                        "wits_health_form",
+                        "funding_2027",
+                        "corroborating_proof",
+                        "wrc1_declaration",
+                        "client_upload",
+                    }
+                    category = raw_category if raw_category in allowed_categories else "client_upload"
                     b64_data = (body.get("contentBase64") or "").strip()
                     if "," in b64_data and b64_data.startswith("data:"):
                         b64_data = b64_data.split(",", 1)[1]
@@ -946,11 +1139,12 @@ def handle_api_request(handler, method: str) -> None:
                     db.execute(
                         """
                         INSERT INTO case_files (case_id, uploaded_by_role, uploader_name, category, filename, mime_type, size_bytes, file_data, created_at)
-                        VALUES (?, 'client', ?, 'client_upload', ?, ?, ?, ?, ?)
+                        VALUES (?, 'client', ?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (case_row["id"], user["full_name"], filename, mime_type, len(raw_bytes), raw_bytes, now),
+                        (case_row["id"], user["full_name"], category, filename, mime_type, len(raw_bytes), raw_bytes, now),
                     )
                     db.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (now, case_row["id"]))
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                     return _send_json(handler, 200, {"ok": True, "message": f"Uploaded {filename}.", "profile": _serialize_case_bundle(db, user, case_row)})
 
                 m_file = re.match(r"^/api/client/files/(\d+)$", path)
@@ -959,7 +1153,28 @@ def handle_api_request(handler, method: str) -> None:
                     row = db.fetchone("SELECT * FROM case_files WHERE id = ? AND case_id = ?", (fid, case_row["id"]))
                     if not row:
                         return _send_json(handler, 404, {"ok": False, "error": "File not found."})
-                    return _send_bytes(handler, 200, bytes(row["file_data"]), row["mime_type"], row["filename"])
+                    inline = (query.get("inline", ["0"])[0] == "1")
+                    return _send_bytes(handler, 200, bytes(row["file_data"]), row["mime_type"], row["filename"], inline=inline)
+
+                if method == "DELETE" and m_file:
+                    fid = int(m_file.group(1))
+                    row = db.fetchone("SELECT id, filename, uploaded_by_role FROM case_files WHERE id = ? AND case_id = ?", (fid, case_row["id"]))
+                    if not row:
+                        return _send_json(handler, 404, {"ok": False, "error": "File not found."})
+                    if row.get("uploaded_by_role") != "client":
+                        return _send_json(handler, 403, {"ok": False, "error": "Specialist-uploaded files cannot be deleted here."})
+                    db.execute("DELETE FROM case_files WHERE id = ? AND case_id = ?", (fid, case_row["id"]))
+                    db.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (utc_now_iso(), case_row["id"]))
+                    case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": f"Removed {row['filename']}.",
+                            "profile": _serialize_case_bundle(db, user, case_row),
+                        },
+                    )
 
                 m_pdf = re.match(r"^/api/client/pdf/([a-z-]+)$", path)
                 if method == "GET" and m_pdf:
@@ -1003,13 +1218,57 @@ def handle_api_request(handler, method: str) -> None:
                 admin = _get_session_user(handler, db, "admin")
                 if not admin:
                     return _send_json(handler, 200, {"ok": True, "authenticated": False, "admin": None, "config": get_public_config(), "stages": STAGES})
-                return _send_json(handler, 200, {"ok": True, "authenticated": True, "admin": admin, "config": get_public_config(), "stages": STAGES})
+                return _send_json(handler, 200, {"ok": True, "authenticated": True, "admin": admin, "config": get_admin_diagnostics(), "stages": STAGES})
 
         if path.startswith("/api/admin/"):
             with DBConnection() as db:
                 admin = _get_session_user(handler, db, "admin")
                 if not admin:
                     return _send_json(handler, 401, {"ok": False, "error": "Administrator login required."})
+
+                if method == "POST" and path == "/api/admin/test-email":
+                    body = _read_json_body(handler)
+                    to_email = (body.get("toEmail") or "").strip().lower()
+                    if not to_email or not _EMAIL_RE.match(to_email):
+                        return _send_json(handler, 400, {"ok": False, "error": "Please enter a valid recipient email address."})
+                    cfg = get_mail_config()
+                    if not cfg["configured"]:
+                        return _send_json(handler, 503, {"ok": False, "error": "Outbound email is not configured in environment variables yet."})
+                    res = send_email(
+                        db=db,
+                        to_email=to_email,
+                        subject="Live Email Verification - Academic Appeal Desk",
+                        template_key="admin_smtp_test",
+                        body_html=(
+                            "<!DOCTYPE html><html><body style='font-family:sans-serif;color:#1e293b;padding:20px;'>"
+                            "<h2 style='color:#002855;'>xneelo Outbound Email Verified</h2>"
+                            f"<p>Your Academic Appeal Desk server successfully delivered this live test message via <strong>{cfg['host']}:{cfg['port']}</strong> from <strong>{cfg['from_email']}</strong>.</p>"
+                            "</body></html>"
+                        ),
+                        body_text=(
+                            f"xneelo Outbound Email Verified\n\n"
+                            f"Your Academic Appeal Desk server delivered this live test email via {cfg['host']}:{cfg['port']} from {cfg['from_email']}."
+                        ),
+                        user_id=admin["id"],
+                    )
+                    if not res.get("sent_ok"):
+                        return _send_json(
+                            handler,
+                            502,
+                            {
+                                "ok": False,
+                                "error": f"SMTP delivery failed: {res.get('error_message') or 'Check SMTP host, port, or mailbox password.'}",
+                            },
+                        )
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "deliveryStatus": res["delivery_status"],
+                            "message": f"Test email delivered to {to_email} from {cfg['from_email']}!",
+                        },
+                    )
 
                 if method == "GET" and path == "/api/admin/clients":
                     rows = db.fetchall(
@@ -1079,7 +1338,7 @@ def handle_api_request(handler, method: str) -> None:
                             "payment_status": r.get("payment_status") or "Unpaid",
                             "updated_at": r.get("updated_at") or r.get("user_created_at"),
                         })
-                    return _send_json(handler, 200, {"ok": True, "stats": stats, "clients": clients, "stages": STAGES, "config": get_public_config()})
+                    return _send_json(handler, 200, {"ok": True, "stats": stats, "clients": clients, "stages": STAGES, "config": get_admin_diagnostics()})
 
                 m_cid = re.match(r"^/api/admin/clients/(\d+)$", path)
                 if method == "GET" and m_cid:

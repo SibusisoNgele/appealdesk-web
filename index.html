@@ -2,7 +2,13 @@
 <html lang="en-ZA">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#002855" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Appeal Desk" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/images/logo.png" />
   <title>Appeal Desk (appealdesk.co.za) | Independent Wits Readmissions &amp; WRC Advisory</title>
   <meta name="description" content="Independent South African student readmissions and academic exclusion appeal advisory for Wits WRC-1 and WRC-2 applications, Faculty specialist consultations, and compiled submission packs." />
   <link rel="canonical" href="https://appealdesk.co.za/" />
@@ -14,7 +20,7 @@
   <meta property="og:image" content="https://appealdesk.co.za/assets/images/great-hall-main.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -25,146 +31,194 @@
   <!-- Toast Notification -->
   <div id="toastContainer" class="fixed top-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] pointer-events-none space-y-2"></div>
 
-  <!-- Institutional Top Utility Bar -->
-  <div class="wits-utility-bar text-white text-xs sm:text-[13px] no-print">
-    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-3">
-        <span class="font-medium text-slate-200">Braamfontein &amp; Parktown Campuses, Johannesburg</span>
-        <span class="text-sky-300/70 hidden sm:inline">|</span>
-        <span class="font-semibold text-sky-200 hidden sm:inline">2026/2027 Readmissions Cycle</span>
-      </div>
-      <div class="flex items-center gap-3.5 text-slate-200">
-        <span>POPIA Compliant</span>
-        <span class="text-slate-400">|</span>
-        <span>Wits Crisis Line: <strong class="font-semibold text-white">0800 111 331</strong></span>
-      </div>
+  <!-- Top Bar with Live Next-Cutoff Countdown Indicator -->
+  <div class="wits-utility-bar text-white text-[11.5px] sm:text-xs no-print">
+    <div class="w-full max-w-[1440px] mx-auto px-3.5 sm:px-8 lg:px-12 py-1.5 flex items-center justify-between gap-2">
+      <button
+        id="topBarDeadlinePill"
+        type="button"
+        onclick="switchMode('deadlines')"
+        class="inline-flex items-center gap-2 text-left min-w-0 px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 transition"
+        title="View all Wits Faculty midnight appeal deadlines"
+      >
+        <span class="urgency-dot urgency-dot-soon"></span>
+        <span id="topBarDeadlineText" class="font-medium text-amber-100 truncate tabular-nums">Next Cutoff: Health Sci 02 Jan (24:00)</span>
+      </button>
+      <a href="tel:0800111331" class="inline-flex items-center gap-1.5 text-slate-200 hover:text-white shrink-0">
+        <i data-lucide="phone-call" class="w-3.5 h-3.5 text-cyan-300"></i>
+        <span class="hidden sm:inline">Crisis Line:</span>
+        <strong class="font-semibold text-white tabular-nums">0800 111 331</strong>
+      </a>
     </div>
   </div>
 
-  <!-- Institutional Masthead & Full-Width Enlarged Navigation -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 no-print shadow-[0_2px_10px_rgba(0,40,85,0.05)]">
-    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12">
-      <div class="py-4 flex items-center justify-between gap-6 border-b border-slate-100">
-        <!-- Enlarged Independent Corporate Logo Lockup -->
-        <button type="button" onclick="switchMode('home')" aria-label="Go to Help-Desk Home" class="flex items-center gap-3 text-left group shrink-0">
+  <!-- Header & Navigation -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 no-print">
+    <div class="w-full max-w-[1440px] mx-auto px-3.5 sm:px-8 lg:px-12">
+      <div class="py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5 sm:gap-6 md:border-b md:border-slate-100">
+        <button type="button" onclick="switchMode('home')" aria-label="Home" class="flex items-center gap-2 text-left min-w-0">
           <img
             src="assets/images/logo.png"
-            alt="Academic Appeal Desk - Student Readmissions Advisory"
-            class="h-12 sm:h-[58px] w-auto max-w-full shrink-0 object-contain"
+            alt="Academic Appeal Desk"
+            class="h-9 sm:h-11 md:h-12 w-auto max-w-[172px] sm:max-w-full object-contain"
           />
         </button>
 
-        <!-- Enlarged Right Institutional Cutoffs & Document Library Summary -->
-        <div class="hidden md:flex items-center gap-8">
-          <div>
-            <div class="text-xs font-medium text-slate-500">Normal WRC-1 Cutoffs</div>
-            <div class="text-sm sm:text-[15.5px] font-bold wits-navy-text tabular-nums mt-0.5">02 – 06 January 2027 (24:00)</div>
-          </div>
-          <div class="border-l border-slate-200 pl-8">
-            <div class="text-xs font-medium text-slate-500">Document Library</div>
-            <button type="button" onclick="openDocumentsCategory('all')" class="text-sm sm:text-[15.5px] font-bold wits-navy-text hover:text-[#0d4785] hover:underline mt-0.5 inline-flex items-center gap-1">
-              <span>16 Official PDFs &amp; Templates &rarr;</span>
-            </button>
-          </div>
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button id="btnHeaderAccountMobile" type="button" onclick="switchMode('student')" class="xl:hidden inline-flex items-center gap-1.5 btn-corp-primary px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-200"></i>
+            <span>Sign In</span>
+          </button>
+          <button id="btnMobileMenuToggle" type="button" onclick="toggleMobileMenuDrawer()" aria-label="Open menu" aria-expanded="false" class="md:hidden w-10 h-10 rounded-md border border-slate-200 bg-white text-[#002855] inline-flex items-center justify-center">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
         </div>
       </div>
 
-      <!-- Enlarged Full-Width Single-Row Navigation Bar -->
-      <nav aria-label="Help-Desk Primary Navigation" class="flex items-center justify-between gap-1 sm:gap-2 -mb-px relative overflow-x-auto md:overflow-visible no-scrollbar">
-        <div class="flex items-center gap-1 sm:gap-2 lg:gap-3">
-          <button id="btnModeHome" type="button" onclick="switchMode('home')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
-            <i data-lucide="home" class="w-[18px] h-[18px] shrink-0"></i>
+      <!-- Desktop Navigation -->
+      <nav aria-label="Primary Navigation" class="hidden md:flex items-center justify-between gap-1 sm:gap-2 -mb-px relative">
+        <div class="flex items-center gap-1 sm:gap-1.5">
+          <button id="btnModeHome" type="button" onclick="switchMode('home')" class="px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <span class="canva-icon canva-icon-xs canva-teal"><i data-lucide="compass"></i></span>
             <span>Home</span>
           </button>
 
-          <!-- ABOUT Dropdown -->
+          <!-- ABOUT Dropdown (Simple 1-line items with Canva icons) -->
           <div class="relative shrink-0" onmouseenter="openNavDropdownHover('about')" onmouseleave="closeNavDropdownHover('about')">
-            <button id="btnModeAbout" type="button" onclick="toggleNavDropdown('about', event)" aria-expanded="false" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap nav-tab-inactive transition tap-target inline-flex items-center gap-2">
-              <i data-lucide="info" class="w-[18px] h-[18px] shrink-0"></i>
+            <button id="btnModeAbout" type="button" onclick="toggleNavDropdown('about', event)" aria-expanded="false" class="px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap nav-tab-inactive transition tap-target inline-flex items-center gap-2">
+              <span class="canva-icon canva-icon-xs canva-violet"><i data-lucide="sparkles"></i></span>
               <span>About</span>
-              <i data-lucide="chevron-down" class="w-4 h-4 opacity-75 shrink-0"></i>
+              <i data-lucide="chevron-down" class="w-4 h-4 opacity-70 shrink-0"></i>
             </button>
-            <div id="navDropdownAbout" class="hidden absolute left-0 top-full w-80 corp-dropdown-panel z-50 py-1.5">
-              <button type="button" onclick="openAboutSection('overview')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
-                <div class="text-sm font-semibold wits-navy-text">About Academic Appeal Desk</div>
-                <div class="text-xs text-slate-500 mt-0.5">Vision, mission, values &amp; pillars of delivery</div>
+            <div id="navDropdownAbout" class="hidden absolute left-0 top-full w-60 corp-dropdown-panel z-50 py-1.5">
+              <button type="button" onclick="openAboutSection('overview')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-violet"><i data-lucide="users"></i></span>
+                <span>Who We Are</span>
               </button>
-              <button type="button" onclick="openAboutSection('desks')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
-                <div class="text-sm font-semibold wits-navy-text">Faculty Specialist Desks</div>
-                <div class="text-xs text-slate-500 mt-0.5">CLM, EBE, Health Sciences, Humanities &amp; Science</div>
+              <button type="button" onclick="openAboutSection('desks')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-teal"><i data-lucide="graduation-cap"></i></span>
+                <span>Faculty Desks</span>
               </button>
-              <div class="px-4 py-3 hover:bg-slate-50 transition border-b border-slate-100">
-                <button id="btnModeProcess" type="button" onclick="switchMode('process')" class="w-full text-left text-sm font-semibold wits-navy-text block">Appeal Process</button>
-                <div onclick="switchMode('process')" class="text-xs text-slate-500 mt-0.5 cursor-pointer">5-stage WRC-1, WRC-2 &amp; N+2 progression rules</div>
-              </div>
-              <button type="button" onclick="openAboutSection('governance')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block">
-                <div class="text-sm font-semibold wits-navy-text">Governance, Ethics &amp; POPIA</div>
-                <div class="text-xs text-slate-500 mt-0.5">Confidentiality, medical privacy &amp; representation rules</div>
+              <button id="btnModeProcess" type="button" onclick="switchMode('process')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-sky"><i data-lucide="git-branch"></i></span>
+                <span>Appeal Process</span>
+              </button>
+              <button type="button" onclick="openAboutSection('governance')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-mint"><i data-lucide="shield-check"></i></span>
+                <span>Privacy &amp; Rules</span>
               </button>
             </div>
           </div>
 
-          <!-- DOCUMENTS Dropdown -->
+          <!-- DOCUMENTS Dropdown (Simple 1-line items with Canva icons) -->
           <div class="relative shrink-0" onmouseenter="openNavDropdownHover('documents')" onmouseleave="closeNavDropdownHover('documents')">
-            <button id="btnModeDocuments" type="button" onclick="toggleNavDropdown('documents', event)" aria-expanded="false" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap nav-tab-inactive transition tap-target inline-flex items-center gap-2">
-              <i data-lucide="folder-open" class="w-[18px] h-[18px] shrink-0"></i>
+            <button id="btnModeDocuments" type="button" onclick="toggleNavDropdown('documents', event)" aria-expanded="false" class="px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap nav-tab-inactive transition tap-target inline-flex items-center gap-2">
+              <span class="canva-icon canva-icon-xs canva-amber"><i data-lucide="book-open"></i></span>
               <span>Documents</span>
-              <i data-lucide="chevron-down" class="w-4 h-4 opacity-75 shrink-0"></i>
+              <i data-lucide="chevron-down" class="w-4 h-4 opacity-70 shrink-0"></i>
             </button>
-            <div id="navDropdownDocuments" class="hidden absolute left-0 top-full w-80 corp-dropdown-panel z-50 py-1.5">
-              <button type="button" onclick="openDocumentsCategory('all')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm font-semibold wits-navy-text">All Regulatory &amp; Appeal Documents</span>
-                  <span class="text-xs font-semibold px-1.5 py-0.5 bg-slate-100 wits-navy-text tabular-nums">16</span>
-                </div>
-                <div class="text-xs text-slate-500 mt-0.5">Complete repository with real A4 cover pages</div>
+            <div id="navDropdownDocuments" class="hidden absolute left-0 top-full w-60 corp-dropdown-panel z-50 py-1.5">
+              <button type="button" onclick="openDocumentsCategory('all')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-amber"><i data-lucide="folder-heart"></i></span>
+                <span>All PDFs &amp; Forms</span>
               </button>
-              <button type="button" onclick="openDocumentsCategory('faculty_rules')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
-                <div class="text-sm font-semibold wits-navy-text">1. Faculty Rules &amp; Syllabuses (2026)</div>
-                <div class="text-xs text-slate-500 mt-0.5">Official CLM, EBE, Health Sci, Humanities, Edu &amp; Science PDFs</div>
+              <button type="button" onclick="openDocumentsCategory('faculty_rules')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-sky"><i data-lucide="library"></i></span>
+                <span>Faculty Rules Books</span>
               </button>
-              <button type="button" onclick="openDocumentsCategory('wrc_booklets')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
-                <div class="text-sm font-semibold wits-navy-text">2. WRC Procedures &amp; Key Dates (2026/27)</div>
-                <div class="text-xs text-slate-500 mt-0.5">Master WRC Booklet, Normal &amp; Deferred Dates schedules</div>
+              <button type="button" onclick="openDocumentsCategory('wrc_booklets')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-violet"><i data-lucide="calendar-range"></i></span>
+                <span>WRC Booklet &amp; Dates</span>
               </button>
-              <button type="button" onclick="openDocumentsCategory('forms_senate')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block border-b border-slate-100">
-                <div class="text-sm font-semibold wits-navy-text">3. Mandatory Forms &amp; Senate Rules</div>
-                <div class="text-xs text-slate-500 mt-0.5">2026–2027 University Health Form, Rule G &amp; Exclusion Codes</div>
+              <button type="button" onclick="openDocumentsCategory('forms_senate')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-coral"><i data-lucide="stethoscope"></i></span>
+                <span>Wits Health Form</span>
               </button>
-              <button type="button" onclick="openDocumentsCategory('templates')" class="w-full text-left px-4 py-3 hover:bg-slate-50 transition block">
-                <div class="text-sm font-semibold wits-navy-text">4. Appeal Templates &amp; Checklists</div>
-                <div class="text-xs text-slate-500 mt-0.5">Downloadable motivational letter, N+2 &amp; WRC-2 prep PDFs</div>
+              <button type="button" onclick="openDocumentsCategory('templates')" class="w-full text-left px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#002855] flex items-center gap-2.5">
+                <span class="canva-icon canva-icon-xs canva-mint"><i data-lucide="file-pen-line"></i></span>
+                <span>Free Templates</span>
               </button>
             </div>
           </div>
 
-          <button id="btnModeDeadlines" type="button" onclick="switchMode('deadlines')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
-            <i data-lucide="calendar" class="w-[18px] h-[18px] shrink-0"></i>
+          <button id="btnModeDeadlines" type="button" onclick="switchMode('deadlines')" class="px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <span class="canva-icon canva-icon-xs canva-coral"><i data-lucide="alarm-clock"></i></span>
             <span>Deadlines</span>
           </button>
-          <button id="btnModeStudent" type="button" onclick="switchMode('student')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
-            <i data-lucide="file-text" class="w-[18px] h-[18px] shrink-0"></i>
-            <span>Guided Appeal</span>
+          <button id="btnModeStudent" type="button" onclick="switchMode('student')" class="px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <span class="canva-icon canva-icon-xs canva-mint"><i data-lucide="rocket"></i></span>
+            <span>Start Appeal</span>
           </button>
-          <button id="btnModeTrack" type="button" onclick="switchMode('track')" class="px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
-            <i data-lucide="check-square" class="w-[18px] h-[18px] shrink-0"></i>
-            <span>Track &amp; Billing</span>
+          <button id="btnModeTrack" type="button" onclick="switchMode('track')" class="px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2">
+            <span class="canva-icon canva-icon-xs canva-sky"><i data-lucide="credit-card"></i></span>
+            <span>Track &amp; Pay</span>
           </button>
         </div>
 
-        <button id="btnHeaderAccount" type="button" onclick="switchMode('student')" class="hidden xl:inline-flex items-center gap-2 btn-corp-primary px-4 py-2 text-sm font-semibold whitespace-nowrap shrink-0 my-1.5 shadow-sm">
-          <span>Client Sign In / Start</span>
-          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        <button id="btnHeaderAccount" type="button" onclick="switchMode('student')" class="hidden xl:inline-flex items-center gap-2 btn-corp-primary px-4 py-2 text-sm font-semibold whitespace-nowrap shrink-0 my-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-cyan-200"></i>
+          <span>Sign In</span>
         </button>
       </nav>
     </div>
   </header>
 
+  <!-- Mobile Slide-Over Menu Drawer (md:hidden) -->
+  <div id="mobileMenuBackdrop" onclick="closeMobileMenuDrawer()" class="fixed inset-0 bg-slate-950/50 z-50 hidden md:hidden no-print"></div>
+  <aside id="mobileMenuDrawer" aria-label="Mobile Menu" class="mobile-drawer fixed top-0 right-0 bottom-0 w-[84vw] max-w-[320px] bg-white z-50 shadow-xl flex flex-col justify-between md:hidden no-print translate-x-full transition-transform duration-200 ease-out">
+    <div class="overflow-y-auto">
+      <div class="px-4 py-3.5 bg-[#002855] text-white flex items-center justify-between gap-3">
+        <span class="font-corporate-serif text-base font-semibold">Menu</span>
+        <button type="button" onclick="closeMobileMenuDrawer()" aria-label="Close menu" class="w-8 h-8 rounded bg-white/10 text-white inline-flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-3.5 space-y-1.5">
+        <button type="button" onclick="mobileNavTo('home')" class="mobile-drawer-link">
+          <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="compass"></i></span>
+          <span>Home</span>
+        </button>
+        <button type="button" onclick="mobileNavTo('student')" class="mobile-drawer-link font-bold text-[#002855] bg-slate-50">
+          <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="rocket"></i></span>
+          <span>Start My Appeal</span>
+        </button>
+        <button type="button" onclick="mobileNavTo('track')" class="mobile-drawer-link">
+          <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="credit-card"></i></span>
+          <span>Track &amp; Pay</span>
+        </button>
+        <button type="button" onclick="mobileNavTo('deadlines')" class="mobile-drawer-link">
+          <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="alarm-clock"></i></span>
+          <span>Deadlines</span>
+        </button>
+        <button type="button" onclick="mobileNavTo('process')" class="mobile-drawer-link">
+          <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="git-branch"></i></span>
+          <span>Appeal Process</span>
+        </button>
+        <button type="button" onclick="closeMobileMenuDrawer(); openDocumentsCategory('all');" class="mobile-drawer-link">
+          <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="folder-heart"></i></span>
+          <span>Official PDFs &amp; Forms</span>
+        </button>
+        <button type="button" onclick="closeMobileMenuDrawer(); openAboutSection('overview');" class="mobile-drawer-link">
+          <span class="canva-icon canva-icon-sm canva-navy"><i data-lucide="sparkles"></i></span>
+          <span>About Us</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-3.5 border-t border-slate-200 bg-slate-50 space-y-2 text-xs">
+      <a href="tel:0800111331" class="w-full py-2 px-3 rounded border border-slate-300 bg-white text-slate-800 font-semibold flex items-center justify-between">
+        <span>Wits Crisis Line</span>
+        <span class="font-bold tabular-nums">0800 111 331</span>
+      </a>
+    </div>
+  </aside>
+
   <!-- Full-Bleed Home Hero Mount (flush beneath header, zero horizontal overflow) -->
   <div id="homeHeroFullBleed"></div>
 
   <!-- Main Student Workspace -->
-  <main class="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-12 py-8 sm:py-10">
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-3.5 sm:px-8 lg:px-12 py-5 sm:py-10">
 
     <!-- 1. HOME PAGE VIEW -->
     <div id="homeView" class="space-y-10"></div>
@@ -208,24 +262,68 @@
 
   </main>
 
-  <!-- Corporate Institutional Footer -->
-  <footer class="bg-white border-t-2 border-[#002855] mt-14 py-8 text-xs text-slate-600 no-print">
-    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-      <div class="flex flex-col sm:flex-row sm:items-center gap-4">
-        <img src="assets/images/logo.png" alt="Academic Appeal Desk - Student Readmissions Advisory" class="h-9 w-auto max-w-full shrink-0 object-contain" />
-        <div class="sm:border-l sm:border-slate-200 sm:pl-4">
-          <p class="text-slate-500">Independent Student Readmissions Advisory &bull; Grounded in 2026 Faculty Rules, Senate General Rule G &amp; 2026–2027 WRC Procedures. Not affiliated with University central administration.</p>
+  <!-- Footer with Subtle Campus Photo Backdrop -->
+  <footer class="footer-photo-surface border-t border-slate-200 mt-12 pb-20 md:pb-0 no-print">
+    <div class="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-8 space-y-6 text-xs text-slate-600">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        <div class="md:col-span-5 space-y-2">
+          <img src="assets/images/logo.png" alt="Academic Appeal Desk" class="h-9 w-auto object-contain" />
+          <p class="text-[13px] text-slate-600 max-w-sm">
+            Independent appeal help for Wits students. Not part of central University administration.
+          </p>
+        </div>
+
+        <div class="md:col-span-4 grid grid-cols-2 gap-4 text-[13px]">
+          <ul class="space-y-1.5 text-slate-600">
+            <li><button type="button" onclick="switchMode('home')" class="hover:text-[#002855] hover:underline">Home</button></li>
+            <li><button type="button" onclick="switchMode('student')" class="hover:text-[#002855] hover:underline">Start Appeal</button></li>
+            <li><button type="button" onclick="switchMode('track')" class="hover:text-[#002855] hover:underline">Track &amp; Pay</button></li>
+          </ul>
+          <ul class="space-y-1.5 text-slate-600">
+            <li><button type="button" onclick="openDocumentsCategory('all')" class="hover:text-[#002855] hover:underline">Official PDFs</button></li>
+            <li><button type="button" onclick="switchMode('deadlines')" class="hover:text-[#002855] hover:underline">Deadlines</button></li>
+            <li><button type="button" onclick="switchMode('process')" class="hover:text-[#002855] hover:underline">Appeal Process</button></li>
+          </ul>
+        </div>
+
+        <div class="md:col-span-3 text-xs text-slate-700 space-y-1 tabular-nums">
+          <div>Wits Crisis Line: <strong class="wits-navy-text">0800 111 331</strong></div>
+          <div>CCDU Counselling: <strong class="wits-navy-text">011 717 9140</strong></div>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+
+      <div class="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-[11.5px] text-slate-500">
+        <span>&copy; 2026–2027 appealdesk.co.za</span>
         <span>POPIA Act 4 of 2013 Compliant</span>
-        <span class="text-slate-300">|</span>
-        <span>Confidential Medical Privacy (Sec 3.5 &amp; 5.4)</span>
-        <span class="text-slate-300">|</span>
-        <a href="/admin" class="font-semibold wits-navy-text hover:underline">Admin Portal &rarr;</a>
       </div>
     </div>
   </footer>
+
+  <!-- Native-App Mobile Bottom Tab Navigation Bar (md:hidden) -->
+  <nav id="mobileBottomNav" aria-label="Mobile Bottom Navigation" class="mobile-bottom-nav md:hidden no-print">
+    <button id="mobTabHome" type="button" onclick="mobileNavTo('home')" class="mobile-bottom-tab is-active">
+      <i data-lucide="home" class="w-5 h-5"></i>
+      <span>Home</span>
+    </button>
+    <button id="mobTabDeadlines" type="button" onclick="mobileNavTo('deadlines')" class="mobile-bottom-tab">
+      <i data-lucide="calendar" class="w-5 h-5"></i>
+      <span>Dates</span>
+    </button>
+    <button id="mobTabStudent" type="button" onclick="mobileNavTo('student')" class="mobile-bottom-tab mobile-bottom-tab-cta">
+      <span class="mobile-bottom-cta-pill">
+        <i data-lucide="file-pen-line" class="w-5 h-5"></i>
+      </span>
+      <span>Appeal</span>
+    </button>
+    <button id="mobTabDocuments" type="button" onclick="mobileNavTo('documents')" class="mobile-bottom-tab">
+      <i data-lucide="folder-open" class="w-5 h-5"></i>
+      <span>PDFs</span>
+    </button>
+    <button id="mobTabTrack" type="button" onclick="mobileNavTo('track')" class="mobile-bottom-tab">
+      <i data-lucide="activity" class="w-5 h-5"></i>
+      <span id="mobTabTrackLabel">Track</span>
+    </button>
+  </nav>
 
   <script src="js/data-policy.js"></script>
   <script src="js/state.js"></script>

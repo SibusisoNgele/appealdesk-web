@@ -1,270 +1,292 @@
 // =========================================================================
-// 1. VERIFIED WITS POLICY, REAL CAMPUS PHOTOGRAPHY & SERVICE DATA
+// 1. VERIFIED WITS POLICY, REAL CAMPUS PHOTOGRAPHY & SERVICE DATA (PLAIN ENGLISH)
 // =========================================================================
-const REFERENCE_NOW_MS = new Date('2026-12-15T19:53:21+02:00').getTime();
+const REFERENCE_NOW_MS = Date.now();
 
-// Real Verified Photographs of the University of the Witwatersrand (Wikimedia Commons)
 const REAL_WITS_PHOTOS = {
   greatHallMain: "assets/images/great-hall-main.jpg",
   greatHallFallback: "assets/images/great-hall-fallback.jpg",
   jacarandas: "assets/images/jacarandas.jpg",
   libraryLawns: "assets/images/library-lawns.jpg",
-  eastCampus: "assets/images/east-campus.jpg"
+  eastCampus: "assets/images/east-campus.jpg",
+  lectureHall: "https://images.unsplash.com/photo-1606761568499-6d2451b23c66?auto=format&fit=crop&w=1400&q=80",
+  grandLibrary: "https://images.unsplash.com/photo-1741699428083-ddb73b95d1b6?auto=format&fit=crop&w=1400&q=80",
+  studyDesk: "https://images.unsplash.com/photo-1516321165247-4aa89a48be28?auto=format&fit=crop&w=1200&q=80",
+  groupLibrary: "https://images.unsplash.com/photo-1776571661811-c311d42634d9?auto=format&fit=crop&w=1200&q=80"
 };
 
 const FACULTIES = {
   Science: {
     shortCode: 'SCI',
-    campusLocation: 'East Campus (Oppenheimer Life Sciences & Mathematical Sciences)',
+    icon: 'flask-conical',
+    canvaTone: 'canva-teal',
+    photo: "https://images.unsplash.com/photo-1606761568499-6d2451b23c66?auto=format&fit=crop&w=900&q=80",
+    photoFallback: "assets/images/east-campus.jpg",
+    campusLocation: 'East Campus (Oppenheimer & Math Sciences)',
     name: 'Faculty of Science',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/Sci_eBook.pdf',
-    expertName: 'Science Faculty Appeal Specialist Desk',
-    expertFocus: 'BSc Biological, Physical, Mathematical, Earth & Computational Sciences. Focuses on FNQL laboratory/tutorial DP recovery, WAM BoE schedules, and N+2 major completion audits.',
-    slaTurnaround: '12-hour turnaround',
-    normalWindowNote: 'Normal exam results release 17–21 Dec 2026; WRC-1 online submissions close strictly at 24:00 (02–06 Jan 2027 per Faculty schedule).'
+    expertName: 'Science Appeal Desk',
+    expertFocus: 'BSc degrees • Help with lost lab/tutorial DPs, failed majors, and N+2 plans.',
+    slaTurnaround: '12-hour reply',
+    normalWindowNote: 'Normal deadline: 06 Jan 2027 at midnight (24:00).'
   },
   CLM: {
     shortCode: 'CLM',
-    campusLocation: 'West Campus (New Commerce, Law & FNB Buildings)',
-    name: 'Faculty of Commerce, Law and Management (CLM)',
+    icon: 'scale',
+    canvaTone: 'canva-amber',
+    photo: "https://images.unsplash.com/photo-1741699428083-ddb73b95d1b6?auto=format&fit=crop&w=900&q=80",
+    photoFallback: "assets/images/east-campus.jpg",
+    campusLocation: 'West Campus (Commerce, Law & FNB)',
+    name: 'Commerce, Law & Management (CLM)',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/CLM_eBook.pdf',
-    expertName: 'CLM Commerce & Law Specialist Desk',
-    expertFocus: 'BCom, BAccSci, BEconSci, Info Systems, PPE & LLB. Focuses on pre-WRC 47–49% non-exit condonation (PMP) checks and finalist >=40% Special Supplementary (WSP3) audits.',
-    slaTurnaround: '12-hour turnaround',
-    normalWindowNote: 'CLM BoE applies 47–49% non-exit condonation (PMP/PMNP) and >=40% Special Supplementary (WSP3) checks prior to WRC-1.'
+    expertName: 'CLM Appeal Desk',
+    expertFocus: 'BCom, BAccSci & LLB • Checks 47–49% condoned passes and finalist supp exams.',
+    slaTurnaround: '12-hour reply',
+    normalWindowNote: 'Normal deadline: 06 Jan 2027 at midnight (24:00).'
   },
   Humanities: {
     shortCode: 'HUM',
-    campusLocation: 'East Campus & Parktown Education Campus',
-    name: 'Faculty of Humanities (incl. Education)',
+    icon: 'palette',
+    canvaTone: 'canva-violet',
+    photo: "assets/images/library-lawns.jpg",
+    photoFallback: "assets/images/great-hall-main.jpg",
+    campusLocation: 'East Campus & Parktown Education',
+    name: 'Humanities & Education',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/Hum_eBook.pdf',
-    expertName: 'Humanities & Education Specialist Desk',
-    expertFocus: 'BA General, Media, Psychology, Social Work, Fine Arts & BEd. Focuses on FDEF deferred-refusal rebuttals, FMNR major restructuring, and teaching-experience block rules.',
-    slaTurnaround: '12-hour turnaround',
-    normalWindowNote: 'Includes BA, Fine Arts, Social Work, and BEd (School of Education Rules & Syllabuses).'
+    expertName: 'Humanities & Education Desk',
+    expertFocus: 'BA, Social Work, Arts & BEd • Help with missed exams, major changes, and teaching blocks.',
+    slaTurnaround: '12-hour reply',
+    normalWindowNote: 'Normal deadline: 04 Jan 2027 at midnight (24:00).'
   },
   EBE: {
     shortCode: 'EBE',
-    campusLocation: 'East Campus (Chamber of Mines, Hillman & John Moffat)',
-    name: 'Faculty of Engineering and the Built Environment (EBE)',
+    icon: 'compass',
+    canvaTone: 'canva-sky',
+    photo: "assets/images/jacarandas.jpg",
+    photoFallback: "assets/images/east-campus.jpg",
+    campusLocation: 'East Campus (Engineering & Built Env.)',
+    name: 'Engineering & Built Environment (EBE)',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/EBE_eBook.pdf',
-    expertName: 'EBE Engineering & Built Environment Desk',
-    expertFocus: 'BSc Eng, BEngSc, Architecture, Construction, Property & Planning. Focuses on N=4 (N+2=6 yrs) corequisite chains, design studio rules, and FSUB sub-minimum diagnostics.',
-    slaTurnaround: '12-hour turnaround',
-    normalWindowNote: '4-year professional degrees carry N=4 (N+2 = 6 years); 3-year degrees carry N=3 (N+2 = 5 years).'
+    expertName: 'EBE Appeal Desk',
+    expertFocus: 'Engineering, Architecture & Construction • Help with blocked subjects, sub-minimums, and 6-year limits.',
+    slaTurnaround: '12-hour reply',
+    normalWindowNote: 'Normal deadline: 03 Jan 2027 at midnight (24:00).'
   },
   HealthSciences: {
     shortCode: 'HSC',
-    campusLocation: 'Parktown Health Sciences Campus (7 York Road)',
+    icon: 'heart-pulse',
+    canvaTone: 'canva-coral',
+    photo: "https://images.unsplash.com/photo-1516321165247-4aa89a48be28?auto=format&fit=crop&w=900&q=80",
+    photoFallback: "assets/images/great-hall-main.jpg",
+    campusLocation: 'Parktown Health Sciences Campus',
     name: 'Faculty of Health Sciences',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/HSCi_eBook.pdf',
-    expertName: 'Health Sciences Clinical Appeal Desk',
-    expertFocus: 'MBBCh, BDS, BPharm, BNurs, BHSc, Physiotherapy & OT. Focuses on the early 02 Jan 2027 cutoff, clinical attendance requirements, and Special Cases Committee conversions.',
-    slaTurnaround: '8-hour priority SLA',
-    normalWindowNote: 'Normal WRC-1 deadline closes 02 January 2027 (24:00). Excluded students seeking internal conversion apply via the Special Cases Committee.'
+    expertName: 'Health Sciences Desk',
+    expertFocus: 'Medicine, Pharmacy, Nursing & BHSc • Fast help for the early 02 Jan cutoff and clinical rules.',
+    slaTurnaround: '8-hour priority',
+    normalWindowNote: 'Early deadline: 02 Jan 2027 at midnight (24:00).'
   }
 };
 
 const SERVICE_TIERS = {
   tier1: {
     id: 'tier1',
-    name: 'Tier 1: Express Dossier & Letter Audit',
+    name: 'Basic Check & Forms List',
     priceZar: 250,
-    desc: 'Automated SIMS code triage, 9-point Wits Health Form verification, and line-by-line written audit of your motivational letter by a matched Faculty Expert.'
+    desc: 'We check your results code, list the exact forms you need, and review your Wits Health Form.'
   },
   tier2: {
     id: 'tier2',
-    name: 'Tier 2: Full Case Compilation & 1-on-1 Faculty Consultation',
+    name: 'Full Appeal Letter & PDF Pack',
     priceZar: 450,
-    desc: 'Guided Cohort A/B extenuating diagnostic, full Annexure-indexed motivational letter & 2027 remediation plan build, plus a 45-min 1-on-1 consultation.'
+    desc: 'Your specialist writes your Appeal Letter, builds your full PDF pack, and guides your upload.'
   },
   tier3: {
     id: 'tier3',
-    name: 'Tier 3: WRC-2 Oral Hearing & N+2 Intensive Package',
+    name: 'Priority + WRC-2 Hearing Prep',
     priceZar: 650,
-    desc: 'Everything in Tier 2 plus WRC-1 refusal rebuttal, 60-min 6-member mock WRC-2 oral panel simulation, 3-min oral script prep, and Sec 4.4.2 peer-rep briefing.'
+    desc: 'Fast 4–8h service, N+2 funding check, plus a 3-minute speech script for your WRC-2 hearing.'
   }
 };
 
 const TICKET_STAGES = [
-  { stage: 1, title: 'Submitted & Triaged', detail: 'SIMS codes parsed & pre-WRC BoE checks logged.' },
-  { stage: 2, title: 'Faculty Expert Matched', detail: 'Assigned to specialist desk for your exact Wits Faculty.' },
-  { stage: 3, title: 'Billing & Fee Clearance', detail: 'Invoice issued; awaiting payment or hardship voucher.' },
-  { stage: 4, title: 'Expert Audit in Progress', detail: 'Specialist reviewing letter, Health Form & annexures.' },
-  { stage: 5, title: 'Ready for Wits Self-Service', detail: 'Final audited pack approved for pre-24:00 Wits upload.' },
-  { stage: 6, title: 'WRC-2 Oral Prep / Completed', detail: 'Oral mock hearing completed & WRC outcome tracked.' }
+  { stage: 1, title: 'Submitted', detail: 'Codes & marks checked.' },
+  { stage: 2, title: 'Agent Matched', detail: 'Assigned to your Faculty desk.' },
+  { stage: 3, title: 'Payment', detail: 'Waiting for payment or waiver.' },
+  { stage: 4, title: 'In Review', detail: 'Agent checking forms & letter.' },
+  { stage: 5, title: 'Ready to Upload', detail: 'Final PDF ready for Self-Service.' },
+  { stage: 6, title: 'Hearing / Done', detail: 'WRC-2 prep & outcome tracked.' }
 ];
 
 const VERIFIED_DEADLINES = [
-  { iso: '2027-01-02T23:59:59+02:00', label: '02 Jan 2027 (24:00) – Normal Cycle (e.g. Health Sciences)' },
-  { iso: '2027-01-03T23:59:59+02:00', label: '03 Jan 2027 (24:00) – Normal Cycle Faculty Cutoff' },
-  { iso: '2027-01-04T23:59:59+02:00', label: '04 Jan 2027 (24:00) – Normal Cycle Faculty Cutoff' },
-  { iso: '2027-01-06T23:59:59+02:00', label: '06 Jan 2027 (24:00) – Normal Cycle Faculty Cutoff' },
-  { iso: '2027-01-26T23:59:59+02:00', label: '26 Jan 2027 (24:00) – Deferred / Supplementary Cycle (EBE)' },
-  { iso: '2027-01-27T23:59:59+02:00', label: '27 Jan 2027 (24:00) – Deferred / Supplementary Cycle (CLM)' },
-  { iso: '2027-01-28T23:59:59+02:00', label: '28 Jan 2027 (24:00) – Deferred / Supplementary Cycle' },
-  { iso: '2027-01-29T23:59:59+02:00', label: '29 Jan 2027 (24:00) – Deferred / Supplementary Cycle' }
+  { iso: '2027-01-02T23:59:59+02:00', label: '02 Jan 2027 (24:00) – Health Sciences' },
+  { iso: '2027-01-03T23:59:59+02:00', label: '03 Jan 2027 (24:00) – Engineering (EBE)' },
+  { iso: '2027-01-04T23:59:59+02:00', label: '04 Jan 2027 (24:00) – Humanities & Edu' },
+  { iso: '2027-01-06T23:59:59+02:00', label: '06 Jan 2027 (24:00) – CLM & Science' },
+  { iso: '2027-01-26T23:59:59+02:00', label: '26 Jan 2027 (24:00) – Deferred (EBE)' },
+  { iso: '2027-01-27T23:59:59+02:00', label: '27 Jan 2027 (24:00) – Deferred (CLM)' },
+  { iso: '2027-01-28T23:59:59+02:00', label: '28 Jan 2027 (24:00) – Deferred (Humanities)' },
+  { iso: '2027-01-29T23:59:59+02:00', label: '29 Jan 2027 (24:00) – Deferred (Science)' }
 ];
 
 const PROGRESSION_CODES = {
   MRNM: {
-    title: 'Minimum Requirements Not Met (Within Regulation / N+1)',
-    committee: 'WRC-1 (Written Online Appeal)',
+    title: 'Excluded: Can Appeal Online',
+    committee: 'WRC-1 Written Appeal',
     appealable: true,
     badge: 'bg-amber-50 text-amber-950 border-amber-300',
-    action: 'Submit online representation + all substantiated annexures on Student Self-Service (Self Service >> Application for WRC) strictly before 24:00 on your Faculty deadline.'
+    action: 'Upload your appeal letter and proof on Self-Service before midnight on your Faculty deadline.'
   },
   MRNL: {
-    title: 'Minimum Requirements Not Met – Reached N+2 Ceiling',
-    committee: 'WRC-2 Automatic Referral (Written + In-Person Oral Hearing)',
+    title: 'Reached Max Years (N+2)',
+    committee: 'Automatic WRC-2 Hearing',
     appealable: true,
     badge: 'bg-orange-50 text-orange-950 border-orange-300',
-    action: 'Bypasses WRC-1 and goes automatically to WRC-2 upon timely online submission. Explicit 2027 Proof of Funding (Section 4.10.3(m)) and mandatory in-person hearing attendance are required.'
+    action: 'Submit online on time. Goes straight to an in-person WRC-2 hearing and requires 2027 Proof of Funding.'
   },
   M1E: {
-    title: 'WRC-1 Refused Renewal – Referred to WRC-2 Appeal',
-    committee: 'WRC-2 (In-Person Oral + Written Appeal)',
+    title: 'First Appeal Refused: Final Hearing Next',
+    committee: 'WRC-2 In-Person Hearing',
     appealable: true,
     badge: 'bg-rose-50 text-rose-950 border-rose-300',
-    action: 'Check your Wits email for WRC-1 written refusal reasons and hearing notice (sent >=24h prior). Mandatory in-person attendance before the 6-member Dean-chaired WRC-2 panel.'
-  },
-  MRNX: {
-    title: 'Minimum Requirements Not Met – No Right of WRC Appeal',
-    committee: 'Non-Appealable via WRC (Pivot to Rule G4.14 / Section 4.15)',
-    appealable: false,
-    badge: 'bg-red-50 text-red-950 border-red-300',
-    action: 'WRC appeal is barred by Faculty rules (neither VC, Senior DVC Academic, nor Registrar may overrule). Pivot immediately to Section 4.15 degree conversion (receiving Dean special permission) or Occasional Studies.'
-  },
-  MEXL: {
-    title: 'Did Not Meet Mid-Year Readmission / Progression Requirements',
-    committee: 'Non-Appealable via WRC (Mid-Year Exclusion Triggered)',
-    appealable: false,
-    badge: 'bg-red-50 text-red-950 border-red-300',
-    action: 'Mid-year condition breach carries no WRC appeal right. Audit for administrative mark errors or apply for degree conversion / Occasional Studies under Rule G4.14.'
-  },
-  MFXL: {
-    title: 'Failed to Meet Readmissions Committee (WRC) Conditions',
-    committee: 'Non-Appealable via WRC (Condition Breach)',
-    appealable: false,
-    badge: 'bg-red-50 text-red-950 border-red-300',
-    action: 'Student may not appeal to WRC after breaching prior M1C/M2C conditions. Verify whether any course mark/deferred outcome was misrecorded, or pivot to Section 4.15 conversion / Occasional Studies.'
+    action: 'Watch your Wits email daily for your hearing time (24h notice). You must attend in person.'
   },
   MRNK: {
-    title: 'Exclusion Waived by Home Faculty Subject to Conditions',
-    committee: 'No WRC Appeal Needed (Comply with Home Faculty Conditions)',
+    title: 'Exclusion Waived by Your Faculty',
+    committee: 'No Appeal Needed',
     appealable: false,
     waived: true,
     badge: 'bg-emerald-50 text-emerald-950 border-emerald-300',
-    action: 'Your exclusion was already waived at Faculty BoE level. Note: in Science N+2, MRNK requires completing all graduation requirements (Q) in the following academic year.'
+    action: 'Good news: your Faculty already let you back in with conditions. Do not submit a WRC appeal.'
+  },
+  MRNX: {
+    title: 'Final Exclusion: Cannot Appeal to WRC',
+    committee: 'Switch Degree / Occasional',
+    appealable: false,
+    badge: 'bg-red-50 text-red-950 border-red-300',
+    action: 'You cannot appeal to WRC. Ask another Dean to switch degrees or apply for Occasional Studies.'
+  },
+  MEXL: {
+    title: 'Missed Mid-Year Conditions',
+    committee: 'No WRC Appeal',
+    appealable: false,
+    badge: 'bg-red-50 text-red-950 border-red-300',
+    action: 'No WRC appeal allowed. Check for mark errors or apply to switch degrees.'
+  },
+  MFXL: {
+    title: 'Missed Previous Appeal Conditions',
+    committee: 'No WRC Appeal',
+    appealable: false,
+    badge: 'bg-red-50 text-red-950 border-red-300',
+    action: 'No WRC appeal after breaking past conditions. Check mark records or apply to switch degrees.'
   },
   MAR: {
-    title: 'Exclusion Waived with Conditions – Return to Same Year of Study',
-    committee: 'No WRC Appeal Needed (Sign Conditions Letter)',
+    title: 'Allowed Back With Conditions',
+    committee: 'No Appeal Needed',
     appealable: false,
     waived: true,
     badge: 'bg-emerald-50 text-emerald-950 border-emerald-300',
-    action: 'Check your Wits email after registration and sign and return the mandatory Faculty readmission conditions letter by the stipulated deadline.'
+    action: 'Sign and return your Faculty conditions letter by email after registering.'
   },
   MBR: {
-    title: 'Minimum Requirements Not Met – Renewal Permitted by Exams Committee',
-    committee: 'No WRC Appeal Needed (Returning At Risk of Exclusion)',
+    title: 'Allowed Back: At Risk Warning',
+    committee: 'No Appeal Needed',
     appealable: false,
     waived: true,
     badge: 'bg-emerald-50 text-emerald-950 border-emerald-300',
-    action: 'The Board of Examiners permitted you to return without appealing to WRC, but you are flagged at high risk of exclusion next cycle. Enrol in ADU support immediately.'
+    action: 'You may register without appealing, but join ADU tutoring early so you stay safe next year.'
   },
   PFS: {
-    title: 'Cannot Proceed in This Specific Programme',
-    committee: 'Programme Conversion Advisory Required',
+    title: 'Cannot Continue in This Programme',
+    committee: 'Change Programme',
     appealable: false,
     badge: 'bg-slate-100 text-slate-900 border-slate-300',
-    action: 'You cannot continue in your current programme track; consult an Academic Advisor / receiving Dean immediately to convert to an aligned qualification.'
+    action: 'Speak to a Faculty advisor immediately to move to a related degree.'
   }
 };
 
 const UNIT_CODES = {
-  FAL: { label: 'FAL / FAIL – Standard Fail', diagnostic: 'Standard mark deficit below 50%.' },
-  FNQL: { label: 'FNQ / FNQL – Did Not Qualify to Write (DP Refused)', diagnostic: 'DP lost under Rule G6.5 before exams started. Motivation MUST explain semester-long attendance, lab, tutorial, or test disruption.' },
-  FABS: { label: 'FAB / FABS – Failed, Absent from Exam', diagnostic: 'Missed final exam. WRC will check why you did not apply for a deferred assessment within 3 days on Self-Service.' },
-  FDEF: { label: 'FDF / FDEF – Failed, Deferred Exam Refused', diagnostic: 'High-scrutiny WRC flag: explain why your deferred exam request was declined (e.g. late filing due to hospitalisation or wrong medical form) and supply full proof now.' },
-  FSUB: { label: 'FSB / FSUB – Failed on Sub-Minimum', diagnostic: 'Composite mark cannot be condoned by the Board of Examiners under General Rule G7.10 because an exam/practical sub-minimum was missed.' },
-  FMNR: { label: 'FNR / FMNR – Fail, May Not Repeat Unit', diagnostic: 'You are barred from repeating this course. Your 2027 remediation plan must propose an alternative major or degree conversion.' },
-  PMP: { label: 'PMP / PMNP – Condoned Pass (50%, May Not Proceed)', diagnostic: 'Credit granted by BoE, but you cannot register for the next level in this subject without special curriculum revision.' },
-  WSP3: { label: 'WS3 / WSP3 – Special Supplementary Granted', diagnostic: 'Graduating finalist special supp granted (cannot be deferred if missed).' },
-  PASS: { label: 'PAS / PASS – Passed Course', diagnostic: 'Credit obtained.' }
+  FAL: { label: 'FAL / FAIL – Failed under 50%', diagnostic: 'Mark below 50%.' },
+  FNQL: { label: 'FNQL – Lost DP (Could not write exam)', diagnostic: 'Explain why you missed classes, labs, or tests during the semester.' },
+  FABS: { label: 'FABS – Absent from Exam', diagnostic: 'Explain why you missed the exam and could not apply for a deferred exam in 3 days.' },
+  FDEF: { label: 'FDEF – Deferred Exam Refused', diagnostic: 'Explain why your deferred request was refused and attach full proof.' },
+  FSUB: { label: 'FSUB – Missed Sub-Minimum', diagnostic: 'Failed the exam/practical minimum even if your total mark looked close.' },
+  FMNR: { label: 'FMNR – Cannot Repeat Subject', diagnostic: 'You must pick a different major or degree plan for 2027.' },
+  PMP: { label: 'PMP – Condoned Pass (50%)', diagnostic: 'Passed by condonation, though you cannot take the next level of this subject.' },
+  WSP3: { label: 'WSP3 – Finalist Special Supp', diagnostic: 'Special supp exam granted for graduating finalists.' },
+  PASS: { label: 'PASS – Passed', diagnostic: 'Credit earned.' }
 };
 
 const COHORT_B_DOMAINS = [
   {
     id: 'health',
-    wrcRef: 'WRC Sec 5.2(e) & 5.4',
-    title: '1. Physical or Chronic Ill-Health',
-    question: 'Did recurring physical illness, hospitalisation, surgery, or medication side effects impair your attendance, concentration, or coursework over several weeks?',
-    evidenceHint: 'Mandatory stamped 2026–2027 Wits University Health Form completed by an independent registered practitioner (standard sick notes are rejected).'
+    wrcRef: 'Medical',
+    title: '1. Illness or Injury',
+    question: 'Did illness, hospital stay, or surgery affect your classes or exams?',
+    evidenceHint: 'Stamped official Wits Health Form from your doctor (normal sick notes are rejected).'
   },
   {
     id: 'mental',
-    wrcRef: 'WRC Sec 5.2(d) & (h)',
-    title: '2. Emotional & Psychological Distress',
-    question: 'Did grief, depression, severe anxiety, trauma, or burnout cause academic paralysis (such as missing tutorials, tests, or the 3-day deferred exam window)?',
-    evidenceHint: 'Stamped Wits University Health Form from psychologist/psychiatrist/doctor, plus CCDU attendance confirmation or Wits Crisis Line (0800 111 331) record.'
+    wrcRef: 'Mental Health',
+    title: '2. Mental Health or Trauma',
+    question: 'Did anxiety, depression, grief, or trauma hurt your studies?',
+    evidenceHint: 'Stamped Wits Health Form or CCDU counselling letter.'
   },
   {
     id: 'finance',
-    wrcRef: 'WRC Sec 5.2(c) & (i)',
-    title: '3. Financial & Material Insecurity',
-    question: 'Did NSFAS/bursary defunding, food insecurity, lack of a laptop/textbooks, transport deficits, or excessive part-time work hours disrupt your study time?',
-    evidenceHint: 'NSFAS/sponsor status letter, parent retrenchment/affidavit, bank statements, plus explicit 2027 Proof of Funding (mandatory if MRNL / N+2).'
+    wrcRef: 'Funding',
+    title: '3. Money or Funding Loss',
+    question: 'Did losing NSFAS/bursary funding, food, transport, or a laptop affect you?',
+    evidenceHint: 'NSFAS/bursary letter, affidavit, plus 2027 Proof of Funding if on N+2.'
   },
   {
     id: 'housing',
-    wrcRef: 'WRC Sec 5.2(b)',
-    title: '4. Accommodation & Commuting Instability',
-    question: 'Did you lose residence/accommodation, face eviction, live in an unsafe or overcrowded space, or spend 3+ hours daily commuting?',
-    evidenceHint: 'Eviction/lease cancellation letter, Wits Residence Office correspondence, or commissioned affidavit confirming living/commuting conditions and 2027 housing fix.'
+    wrcRef: 'Housing',
+    title: '4. Accommodation Trouble',
+    question: 'Did eviction, losing res, or long daily travel disrupt your studies?',
+    evidenceHint: 'Eviction/res letter or signed police affidavit.'
   },
   {
     id: 'family',
-    wrcRef: 'WRC Sec 5.2(f)',
-    title: '5. Family Difficulties & Caregiving',
-    question: 'Did bereavement, critical illness of a close family member, breadwinner job loss, or emergency caregiving pull you away from academic work?',
-    evidenceHint: 'Certified death certificate / funeral programme or family medical letter + commissioned SAPS affidavit confirming your relationship and dates affected.'
+    wrcRef: 'Family',
+    title: '5. Bereavement or Family Crisis',
+    question: 'Did a death or serious illness at home pull you away from campus?',
+    evidenceHint: 'Certified death certificate and relationship affidavit.'
   },
   {
     id: 'social',
-    wrcRef: 'WRC Sec 5.2(g)',
-    title: '6. Crime, Safety & Acute Social Stressors',
-    question: 'Were you mugged, robbed of your laptop/notes near assessments, or affected by gender-based harm or acute safety threats?',
-    evidenceHint: 'Official SAPS CAS number / police affidavit, Gender Equity Office (GEO) or Campus Protection Services (CPS) incident report showing exact dates.'
+    wrcRef: 'Crime / Safety',
+    title: '6. Crime or Safety Incident',
+    question: 'Were you robbed (e.g. laptop/notes) or unsafe near exams?',
+    evidenceHint: 'SAPS police case number or Campus Protection report.'
   },
   {
     id: 'academic',
-    wrcRef: 'WRC Sec 5.2(a)',
-    title: '7. Intra-Year Academic Trajectory & Transition',
-    question: 'Were your Semester 1 or mid-year Ulwazi marks solid (e.g. 50%+) before a sudden second-half drop, or did a prerequisite/timetable shock derail one subject?',
-    evidenceHint: 'Ulwazi / Canvas continuous assessment mark screenshots showing strong early coursework, tutorial attendance logs, and ADU tutor reports.'
+    wrcRef: 'Coursework',
+    title: '7. Strong Early Marks, Sudden Drop',
+    question: 'Were your Term 1/2 marks good before a sudden crisis hit?',
+    evidenceHint: 'Ulwazi screenshots showing your passing tests earlier in the year.'
   }
 ];
 
 const HEALTH_FORM_ITEMS = [
-  'Official 2026–2027 Wits University Health Form used (NOT an ordinary doctor sick note or discharge slip).',
-  'Practitioner is independent (not a relative, friend, colleague, or socially connected to you).',
-  'Q1–Q4 completed: Period of disorder, exact consultation dates, and treatment start date entered (diagnosis disclosure itself is optional).',
-  'Q5 completed: Treatment compliance box ticked by practitioner (Entirely / Erratic / Not compliant / Unknown).',
-  'Q6 completed: Sustained impact rated across Attendance, Concentration, and Work Completion (confirming sustained impact rather than brief illness).',
-  'Q7 completed: Impact of prescribed medication or treatment on ongoing university study documented.',
-  'Q9 completed: Practitioner ticked whether your condition has stabilised/improved for 2027 (with explanation if Conditional).',
-  'Practitioner full name, HPCSA/practice number, telephone number, physical address, and signature completed.',
-  'Official Medical Practice Stamp clearly affixed on Page 2 (WRC checks authenticity directly).'
+  'Official 2026–2027 Wits Health Form used (not a normal sick note).',
+  'Doctor/therapist is not a relative or friend.',
+  'Q1–Q4 filled: dates affected and visit dates (exact diagnosis is optional).',
+  'Q5 filled: treatment attendance ticked.',
+  'Q6 filled: impact on classes, focus, and tests ticked.',
+  'Q7 filled: medication effects noted.',
+  'Q9 filled: confirms you are stable enough for 2027.',
+  'Doctor name, registration number, phone, address, and signature filled.',
+  'Official practice stamp clearly stamped on Page 2.'
 ];
 
 const TOUCHPOINT_OPTIONS = [
-  { id: 'ADU', label: 'Academic Development Unit (ADU) / Tutorials' },
-  { id: 'CCDU', label: 'CCDU Counselling / Wits Crisis Line' },
-  { id: 'CampusHealth', label: 'Campus Health & Wellness / External Doctor' },
-  { id: 'DeferredPortal', label: 'Applied for Deferred Exam within 3 days' },
-  { id: 'FinancialAid', label: 'Financial Aid / NSFAS / Hardship Fund Office' },
-  { id: 'Residence', label: 'Residence / Accommodation Officer' },
-  { id: 'Lecturer', label: 'Consulted Course Coordinator / Head of School' }
+  { id: 'ADU', label: 'ADU Tutoring' },
+  { id: 'CCDU', label: 'CCDU Counselling / Crisis Line' },
+  { id: 'CampusHealth', label: 'Campus Health / Doctor' },
+  { id: 'DeferredPortal', label: 'Applied for Deferred Exam' },
+  { id: 'FinancialAid', label: 'Financial Aid / NSFAS Office' },
+  { id: 'Residence', label: 'Residence Office' },
+  { id: 'Lecturer', label: 'Lecturer / Faculty Advisor' }
 ];
-

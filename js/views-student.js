@@ -16,7 +16,7 @@ function renderTopBarAndCountdown() {
     const el = document.getElementById(btnId);
     if (!el) return;
     const extra = btnId === 'btnModeConsultant' ? ' ml-auto' : '';
-    const base = 'px-3.5 sm:px-5 py-3.5 text-[15px] sm:text-base font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2';
+    const base = 'px-3 sm:px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap shrink-0 transition tap-target inline-flex items-center gap-2';
     if (modes.includes(state.mode)) {
       el.className = base + ' nav-tab-active' + extra;
     } else {
@@ -30,7 +30,7 @@ function renderTopBarAndCountdown() {
   const sel = document.getElementById('caseSelector');
   if (sel) {
     sel.innerHTML = state.cases.map(item =>
-      `<option value="${escapeHtml(item.id)}" ${item.id === c.id ? 'selected' : ''}>${escapeHtml(item.ticketRef)} — ${escapeHtml(item.name || 'Unnamed Student')} (${escapeHtml(item.faculty)} • ${escapeHtml(item.overallCode)})</option>`
+      `<option value="${escapeHtml(item.id)}" ${item.id === c.id ? 'selected' : ''}>${escapeHtml(item.ticketRef)}: ${escapeHtml(item.name || 'Unnamed Student')} (${escapeHtml(item.faculty)} • ${escapeHtml(item.overallCode)})</option>`
     ).join('');
   }
 
@@ -85,7 +85,7 @@ function renderStudentView() {
     banner.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-bold uppercase tracking-wider text-[11px] wits-navy-text">
-          Specialist Review Note — ${escapeHtml(c.faculty)} Desk (${escapeHtml(c.ticketRef)})
+          Specialist Review Note &middot; ${escapeHtml(c.faculty)} Desk (${escapeHtml(c.ticketRef)})
         </span>
         <button type="button" onclick="switchMode('track')" class="text-xs font-bold underline wits-navy-text">Open Matter Tracker &rarr;</button>
       </div>
@@ -141,11 +141,11 @@ function buildStep1Html(c) {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpName">Full Name &amp; Surname</label>
-          <input id="inpName" type="text" value="${escapeHtml(c.name)}" oninput="updateField('name', this.value)" placeholder="e.g. Thabo Mokoena" class="corp-input w-full px-3 py-2 text-sm tap-target" />
+          <input id="inpName" type="text" value="${escapeHtml(c.name)}" oninput="updateField('name', this.value)" placeholder="Full name and surname" class="corp-input w-full px-3 py-2 text-sm tap-target" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpStudentNo">Wits Student Number</label>
-          <input id="inpStudentNo" type="text" value="${escapeHtml(c.studentNumber)}" oninput="updateField('studentNumber', this.value)" placeholder="e.g. 2648192" class="corp-input font-corporate-mono w-full px-3 py-2 text-sm tap-target" />
+          <input id="inpStudentNo" type="text" value="${escapeHtml(c.studentNumber)}" oninput="updateField('studentNumber', this.value)" placeholder="Student number" class="corp-input font-corporate-mono w-full px-3 py-2 text-sm tap-target" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpFaculty">Faculty (Assigns Specialist Desk)</label>
@@ -156,7 +156,7 @@ function buildStep1Html(c) {
 
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpDegree">Degree / Qualification</label>
-          <input id="inpDegree" type="text" value="${escapeHtml(c.degreeName)}" oninput="updateField('degreeName', this.value)" placeholder="e.g. BSc (Biological Sciences)" class="corp-input w-full px-3 py-2 text-sm tap-target" />
+          <input id="inpDegree" type="text" value="${escapeHtml(c.degreeName)}" oninput="updateField('degreeName', this.value)" placeholder="Qualification name" class="corp-input w-full px-3 py-2 text-sm tap-target" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpRegYears">Minimum Regulation Time (N)</label>
