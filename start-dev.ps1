@@ -33,9 +33,10 @@ if ($pythonExe -and (Test-Path $DevServerPy)) {
 }
 
 # Pure PowerShell (.NET HttpListener) fallback if Python is unavailable
-$prefix = "http://127.0.0.1:$Port/"
+$prefix = "http://localhost:$Port/"
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add($prefix)
+try { $listener.Prefixes.Add("http://127.0.0.1:$Port/") } catch {}
 $listener.Start()
 
 $mimeTypes = @{
@@ -65,6 +66,12 @@ if ($Open) {
 try {
     while ($listener.IsListening) {
         $ctx = $listener.GetContext()
+        if ($ctx.Request.Url.Host -eq "127.0.0.1") {
+            $ctx.Response.StatusCode = 302
+            $ctx.Response.RedirectLocation = "http://localhost:$Port$($ctx.Request.Url.PathAndQuery)"
+            $ctx.Response.Close()
+            continue
+        }
         $reqPath = $ctx.Request.Url.AbsolutePath
         if ($reqPath -eq "/") { $reqPath = "/index.html" }
 
@@ -82,6 +89,8 @@ try {
         $ext = [System.IO.Path]::GetExtension($fullPath).ToLowerInvariant()
         $ctx.Response.ContentType = if ($mimeTypes.ContainsKey($ext)) { $mimeTypes[$ext] } else { "application/octet-stream" }
         $ctx.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        $ctx.Response.Headers["Referrer-Policy"] = "no-referrer-when-downgrade"
+        $ctx.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
         $bytes = [System.IO.File]::ReadAllBytes($fullPath)
         $ctx.Response.ContentLength64 = $bytes.Length
         $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)

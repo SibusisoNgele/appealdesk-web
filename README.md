@@ -12,8 +12,8 @@ Run `start-dev.ps1` (or double-click `start-dev.bat`), or start directly with Py
 python dev-server.py --port 8000
 ```
 
-- **Client Portal**: `http://127.0.0.1:8000/`
-- **Dedicated Admin Portal**: `http://127.0.0.1:8000/admin`
+- **Client Portal**: `http://localhost:8000/`
+- **Dedicated Admin Portal**: `http://localhost:8000/admin`
 - **Default Local Admin Login** *(change in `.env`)*: `admin@academicappealdesk.co.za` / `AdminAppeal2026!`
 - **Seeded Demo Client Login**: `lerato.mokoena@students.wits.ac.za` / `Student2026!`
 
@@ -25,8 +25,10 @@ Open the git-ignored `.env` file (created from `.env.example`) and fill in your 
    - Set `GMAIL_USER=youraddress@gmail.com`
    - Generate a 16-character Google App Password at `https://myaccount.google.com/apppasswords` and set `GMAIL_APP_PASSWORD=...`
 2. **Google Mail Sign-In (Google Identity Services)**:
-   - In Google Cloud Console → Credentials → OAuth 2.0 Client ID (Web application), add `http://127.0.0.1:8000` and your Vercel domain to **Authorized JavaScript Origins**.
-   - Paste the Client ID into `GOOGLE_CLIENT_ID=...`
+   - In Google Cloud Console → **APIs & Services → Credentials → Create Credentials → OAuth client ID**, choose **Web application** (not Desktop app).
+   - Add `http://localhost`, `http://localhost:8000`, `https://appealdesk.co.za`, `https://www.appealdesk.co.za` (and your `https://<project>.vercel.app` URL if testing on Vercel) to **Authorized JavaScript origins** (no trailing slashes; do not use `http://127.0.0.1:8000`).
+   - Under **Google Auth Platform / OAuth consent screen → Audience**, set User Type to **External** and click **Publish App** (or add test emails under **Test users** while in Testing mode).
+   - Paste the `.apps.googleusercontent.com` Client ID into `GOOGLE_CLIENT_ID=...`
 3. **Yoco Payment Gateway (South Africa — Checkout API & Webhooks)**:
    - Paste your `sk_test_...` or `sk_live_...` key into `YOCO_SECRET_KEY=...`
    - Paste your `pk_test_...` or `pk_live_...` key into `YOCO_PUBLIC_KEY=...`

@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableDelayedExpansion
-title Academic Appeal Desk - Local Server (http://127.0.0.1:8000)
+title Academic Appeal Desk - Local Server (http://localhost:8000)
 cd /d "%~dp0"
 
 set "PY_EXE="

@@ -19,6 +19,9 @@ const adminState = {
   draftForms: [],
   draftQuestions: [],
   agentMessageDraft: '',
+  yocoPanelOpen: false,
+  yocoShowSecrets: false,
+  yocoTestUrl: '',
   busy: false,
   error: '',
 };
@@ -98,7 +101,8 @@ function renderIntegrationStatusBar(cfg) {
     return;
   }
   const mailLabel = cfg.mailConfigured ? `Connected (${(cfg.mailProvider || 'smtp').toUpperCase()})` : 'Instant Signup (No SMTP)';
-  bar.textContent = `DB: ${(cfg.databaseMode || 'sqlite').toUpperCase()}  |  Mail: ${mailLabel}  |  Google: ${cfg.googleConfigured ? 'ON' : 'Hidden'}  |  Yoco: ${cfg.yocoConfigured ? (cfg.yocoTestMode ? 'Sandbox' : 'Live') : 'Not Set'}`;
+  const yocoLabel = cfg.yocoConfigured ? (cfg.yocoLiveMode ? 'Live' : 'Sandbox') : 'Setup Needed';
+  bar.textContent = `DB: ${(cfg.databaseMode || 'sqlite').toUpperCase()}  |  Mail: ${mailLabel}  |  Google: ${cfg.googleConfigured ? 'ON' : 'Hidden'}  |  Yoco: ${yocoLabel}`;
 }
 
 async function handleAdminLogin(ev) {
@@ -243,6 +247,247 @@ async function handleAdminSendTestEmail(ev) {
   }
 }
 
+function toggleAdminYocoPanel() {
+  adminState.yocoPanelOpen = !adminState.yocoPanelOpen;
+  renderAdminApp();
+}
+
+function toggleAdminYocoSecretVisibility() {
+  adminState.yocoShowSecrets = !adminState.yocoShowSecrets;
+  ['inpYocoSecretKey', 'inpYocoWebhookSecret'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.type = adminState.yocoShowSecrets ? 'text' : 'password';
+  });
+  const btn = document.getElementById('btnToggleYocoSecrets');
+  if (btn) btn.textContent = adminState.yocoShowSecrets ? 'Hide Keys' : 'Show Keys';
+}
+
+async function handleAdminSaveYocoSettings(ev) {
+  ev.preventDefault();
+  const secretKey = (document.getElementById('inpYocoSecretKey')?.value || '').trim();
+  const publicKey = (document.getElementById('inpYocoPublicKey')?.value || '').trim();
+  const webhookSecret = (document.getElementById('inpYocoWebhookSecret')?.value || '').trim();
+  adminState.busy = true;
+  renderAdminApp();
+  try {
+    const res = await adminApi('/api/admin/settings/yoco', {
+      method: 'POST',
+      body: JSON.stringify({ secretKey, publicKey, webhookSecret, autoRegisterWebhook: true }),
+    });
+    if (res.config) {
+      adminState.config = res.config;
+      renderIntegrationStatusBar(res.config);
+    }
+    adminState.yocoTestUrl = '';
+    adminState.yocoPanelOpen = false;
+    showAdminToast(res.message || 'Yoco Payment Gateway activated!', 'emerald');
+  } catch (err) {
+    showAdminToast(err.message, 'amber');
+  } finally {
+    adminState.busy = false;
+    renderAdminApp();
+  }
+}
+
+async function handleAdminRegisterYocoWebhook() {
+  adminState.busy = true;
+  renderAdminApp();
+  try {
+    const res = await adminApi('/api/admin/settings/yoco/register-webhook', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    if (res.config) {
+      adminState.config = res.config;
+      renderIntegrationStatusBar(res.config);
+    }
+    showAdminToast(res.message || 'Yoco webhook registered!', 'emerald');
+  } catch (err) {
+    showAdminToast(err.message, 'amber');
+  } finally {
+    adminState.busy = false;
+    renderAdminApp();
+  }
+}
+
+async function handleAdminTestYocoCheckout() {
+  adminState.busy = true;
+  renderAdminApp();
+  try {
+    const res = await adminApi('/api/admin/settings/yoco/test-checkout', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    adminState.yocoTestUrl = res.redirectUrl || '';
+    adminState.yocoPanelOpen = true;
+    showAdminToast(res.message || 'Yoco Checkout session verified!', 'emerald');
+  } catch (err) {
+    showAdminToast(err.message, 'amber');
+  } finally {
+    adminState.busy = false;
+    renderAdminApp();
+  }
+}
+
+async function handleAdminClearYocoSettings() {
+  if (!window.confirm('Clear saved Yoco API keys from this server? Online card checkout will pause until a key is saved again.')) {
+    return;
+  }
+  adminState.busy = true;
+  renderAdminApp();
+  try {
+    const res = await adminApi('/api/admin/settings/yoco', {
+      method: 'POST',
+      body: JSON.stringify({ clearKeys: true }),
+    });
+    if (res.config) {
+      adminState.config = res.config;
+      renderIntegrationStatusBar(res.config);
+    }
+    adminState.yocoTestUrl = '';
+    adminState.yocoPanelOpen = true;
+    showAdminToast(res.message || 'Cleared Yoco keys.', 'navy');
+  } catch (err) {
+    showAdminToast(err.message, 'amber');
+  } finally {
+    adminState.busy = false;
+    renderAdminApp();
+  }
+}
+
+function buildAdminYocoSettingsHtml(cfg) {
+  const isConfigured = Boolean(cfg.yocoConfigured);
+  const isLive = Boolean(cfg.yocoLiveMode);
+  const isOpen = !isConfigured || Boolean(adminState.yocoPanelOpen);
+  const secretType = adminState.yocoShowSecrets ? 'text' : 'password';
+  const webhookUrl = `${window.location.origin}/api/webhooks/yoco`;
+  const isHttps = window.location.protocol === 'https:';
+
+  if (isConfigured && !isOpen) {
+    return `
+      <div class="corp-panel p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-left: 3px solid ${isLive ? '#059669' : '#0d4785'};">
+        <div class="text-xs sm:text-sm flex flex-wrap items-center gap-2">
+          <strong class="wits-navy-text">Yoco Card &amp; Instant EFT Checkout:</strong>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${isLive ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-[#0b4f8a]'}">
+            ${isLive ? 'LIVE ACTIVE' : 'TEST / SANDBOX ACTIVE'} (${esc(cfg.yocoSecretMasked || 'sk_••••')})
+          </span>
+          <span class="text-xs text-slate-500">
+            ${cfg.yocoWebhookConfigured ? `Webhook Signed (${esc(cfg.yocoWebhookMasked)})` : 'API-Verified Settlement Active'}
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="handleAdminTestYocoCheckout()" ${adminState.busy ? 'disabled' : ''} class="btn-corp-secondary px-3 py-1.5 text-xs font-semibold">
+            Test Checkout
+          </button>
+          <button type="button" onclick="toggleAdminYocoPanel()" class="btn-corp-neutral px-3 py-1.5 text-xs font-semibold">
+            Manage Keys
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <form onsubmit="handleAdminSaveYocoSettings(event)" class="corp-panel p-4 sm:p-6 space-y-4" style="border-top: 3px solid ${isConfigured ? (isLive ? '#059669' : '#002855') : '#b45309'};">
+      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-corporate-serif text-base sm:text-lg font-semibold wits-navy-text">Yoco Online Card &amp; Instant EFT Gateway</h2>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${isConfigured ? (isLive ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-[#0b4f8a]') : 'bg-amber-100 text-amber-900'}">
+              ${isConfigured ? (isLive ? `LIVE (${esc(cfg.yocoSecretMasked)})` : `TEST / SANDBOX (${esc(cfg.yocoSecretMasked)})`) : 'Paste Key to Finalize Online Checkout'}
+            </span>
+          </div>
+          <p class="text-xs text-slate-600">
+            In <a href="https://portal.yoco.com" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#0d4785] underline">Yoco Business Portal</a>, open <strong>Selling Online &rarr; Payment Gateway &rarr; API Keys</strong>, copy your <strong>Live Secret Key</strong> (<code class="font-corporate-mono">sk_live_...</code>) or <strong>Test Secret Key</strong> (<code class="font-corporate-mono">sk_test_...</code>), and save below. Keys persist immediately in your database without redeploying.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btnToggleYocoSecrets" type="button" onclick="toggleAdminYocoSecretVisibility()" class="text-xs font-semibold text-[#0d4785] hover:underline">
+            ${adminState.yocoShowSecrets ? 'Hide Keys' : 'Show Keys'}
+          </button>
+          ${isConfigured ? `
+            <button type="button" onclick="toggleAdminYocoPanel()" class="btn-corp-neutral px-3 py-1 text-xs font-semibold">Collapse</button>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpYocoSecretKey">
+            Yoco Secret Key * <span class="font-normal text-slate-500">(sk_live_... or sk_test_...)</span>
+          </label>
+          <input
+            id="inpYocoSecretKey"
+            type="${secretType}"
+            ${isConfigured ? '' : 'required'}
+            autocomplete="off"
+            placeholder="${isConfigured ? `Saved (${esc(cfg.yocoSecretMasked)}) - paste new key to replace` : 'sk_live_...'}"
+            class="corp-input w-full px-3 py-2 text-xs sm:text-sm font-corporate-mono rounded"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpYocoPublicKey">
+            Yoco Public Key <span class="font-normal text-slate-500">(optional, pk_live_...)</span>
+          </label>
+          <input
+            id="inpYocoPublicKey"
+            type="text"
+            autocomplete="off"
+            value="${esc(cfg.yocoPublicKey || '')}"
+            placeholder="pk_live_... (optional)"
+            class="corp-input w-full px-3 py-2 text-xs sm:text-sm font-corporate-mono rounded"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpYocoWebhookSecret">
+            Webhook Secret <span class="font-normal text-slate-500">(${isHttps ? 'auto-registered' : 'optional, whsec_...'})</span>
+          </label>
+          <input
+            id="inpYocoWebhookSecret"
+            type="${secretType}"
+            autocomplete="off"
+            placeholder="${cfg.yocoWebhookConfigured ? `Saved (${esc(cfg.yocoWebhookMasked)})` : (isHttps ? 'Leave blank to auto-register' : 'whsec_... (optional locally)')}"
+            class="corp-input w-full px-3 py-2 text-xs sm:text-sm font-corporate-mono rounded"
+          />
+        </div>
+      </div>
+
+      ${adminState.yocoTestUrl ? `
+        <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+          <span><strong>Checkout Verified!</strong> Yoco generated a live hosted payment session.</span>
+          <a href="${esc(adminState.yocoTestUrl)}" target="_blank" rel="noopener noreferrer" class="btn-corp-primary px-3.5 py-1.5 text-xs font-semibold">
+            Preview Hosted Yoco Checkout &nearr;
+          </a>
+        </div>
+      ` : ''}
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div class="text-[11.5px] text-slate-500">
+          Webhook Endpoint: <code class="font-corporate-mono text-slate-700">${esc(webhookUrl)}</code>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          ${isConfigured ? `
+            <button type="button" onclick="handleAdminClearYocoSettings()" ${adminState.busy ? 'disabled' : ''} class="px-3 py-2 text-xs font-semibold text-rose-700 hover:underline">
+              Clear Keys
+            </button>
+            ${isHttps && !cfg.yocoWebhookConfigured ? `
+              <button type="button" onclick="handleAdminRegisterYocoWebhook()" ${adminState.busy ? 'disabled' : ''} class="btn-corp-neutral px-3.5 py-2 text-xs font-semibold">
+                Auto-Register Webhook
+              </button>
+            ` : ''}
+            <button type="button" onclick="handleAdminTestYocoCheckout()" ${adminState.busy ? 'disabled' : ''} class="btn-corp-secondary px-3.5 py-2 text-xs font-semibold">
+              Test Checkout (R2.00)
+            </button>
+          ` : ''}
+          <button type="submit" ${adminState.busy ? 'disabled' : ''} class="btn-corp-primary px-5 py-2 text-xs sm:text-sm font-semibold">
+            ${adminState.busy ? 'Verifying with Yoco...' : 'Save & Activate Yoco Checkout &rarr;'}
+          </button>
+        </div>
+      </div>
+    </form>
+  `;
+}
+
 function animateAdminKpis() {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced) return;
@@ -323,8 +568,11 @@ function buildAdminDashboardHtml() {
           <span class="px-2.5 py-1 rounded-full ${cfg.mailConfigured ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-sky-400/20 text-sky-100 border border-sky-300/40'}">
             ${cfg.mailConfigured ? `Email OTP (${(cfg.mailProvider || 'smtp').toUpperCase()})` : 'Instant Signup Active'}
           </span>
-          <span class="px-2.5 py-1 rounded-full ${cfg.yocoConfigured ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-amber-400/20 text-amber-100 border border-amber-300/40'}">
-            Yoco: ${cfg.yocoConfigured ? 'Connected' : 'Not Connected'}
+          <span class="px-2.5 py-1 rounded-full ${cfg.googleConfigured ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-slate-400/20 text-slate-100 border border-slate-300/40'}" title="Ensure ${esc(window.location.origin)} is added under Authorized JavaScript origins in Google Cloud Console">
+            Google: ${cfg.googleConfigured ? 'ON' : 'Hidden'}
+          </span>
+          <span class="px-2.5 py-1 rounded-full ${cfg.yocoConfigured ? (cfg.yocoLiveMode ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-sky-400/20 text-sky-100 border border-sky-300/40') : 'bg-amber-400/20 text-amber-100 border border-amber-300/40'}">
+            Yoco: ${cfg.yocoConfigured ? (cfg.yocoLiveMode ? 'Live Connected' : 'Sandbox Connected') : 'Setup Needed'}
           </span>
         </div>
       </div>
@@ -340,6 +588,9 @@ function buildAdminDashboardHtml() {
           <strong>Security Notice:</strong> Replace the default <code class="font-corporate-mono">APP_SECRET</code> with a unique 64-character random string in your production environment variables.
         </div>
       ` : ''}
+
+      <!-- Live Yoco Payment Gateway Configuration & Verification Panel -->
+      ${buildAdminYocoSettingsHtml(cfg)}
 
       <!-- Live Outbound Email Verification Strip -->
       <form onsubmit="handleAdminSendTestEmail(event)" class="corp-panel p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

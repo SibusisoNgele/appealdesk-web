@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import ssl
 import time
 import urllib.error
 import urllib.request
@@ -10,6 +11,8 @@ from typing import Optional
 from backend.config import get_yoco_config
 
 YOCO_CHECKOUTS_URL = "https://payments.yoco.com/api/checkouts"
+YOCO_WEBHOOKS_URL = "https://payments.yoco.com/api/webhooks"
+_USER_AGENT = "AppealDesk/1.0"
 
 
 def create_yoco_checkout(
@@ -49,11 +52,13 @@ def create_yoco_checkout(
             "Authorization": f"Bearer {cfg['secret_key']}",
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": _USER_AGENT,
         },
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return {
                 "checkout_id": data.get("id", ""),
@@ -84,15 +89,17 @@ def fetch_yoco_checkout_status(checkout_id: str) -> dict:
         headers={
             "Authorization": f"Bearer {cfg['secret_key']}",
             "Accept": "application/json",
+            "User-Agent": _USER_AGENT,
         },
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             status = str(data.get("status") or "").lower()
             payment_id = str(data.get("paymentId") or "").strip()
-            completed = (status in ("completed", "succeeded", "paid")) or bool(payment_id)
+            completed = status in ("completed", "succeeded", "paid")
             return {
                 "ok": True,
                 "completed": completed,
@@ -102,6 +109,88 @@ def fetch_yoco_checkout_status(checkout_id: str) -> dict:
             }
     except Exception as exc:
         return {"ok": False, "completed": False, "status": "error", "payment_id": "", "error": str(exc)}
+
+
+def verify_yoco_secret_key(secret_key: str) -> dict:
+    """Verify a Yoco Secret Key (sk_live_... or sk_test_...) live against Yoco's API without charging."""
+    clean = (secret_key or "").strip()
+    if not clean:
+        raise ValueError("Please enter your Yoco Secret Key (starts with sk_live_ or sk_test_).")
+    if not (clean.startswith("sk_live_") or clean.startswith("sk_test_")):
+        raise ValueError("Yoco Secret Key must start with 'sk_live_' (Live) or 'sk_test_' (Test/Sandbox).")
+
+    mode = "live" if clean.startswith("sk_live_") else "test"
+    req = urllib.request.Request(
+        YOCO_WEBHOOKS_URL,
+        headers={
+            "Authorization": f"Bearer {clean}",
+            "Accept": "application/json",
+            "User-Agent": _USER_AGENT,
+        },
+        method="GET",
+    )
+    try:
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+            raw_text = resp.read().decode("utf-8")
+            parsed = json.loads(raw_text) if raw_text.strip() else {}
+            subs = parsed.get("subscriptions") if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+            return {"ok": True, "verified": True, "mode": mode, "subscriptions": subs or []}
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            raise ValueError(
+                f"Yoco rejected this Secret Key (HTTP {e.code}). Copy the exact sk_live_... or sk_test_... key from Yoco Portal -> Selling Online -> Payment Gateway."
+            ) from e
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="ignore")[:200]
+        except Exception:
+            pass
+        raise RuntimeError(f"Yoco API returned HTTP {e.code}: {err_body or e.reason}") from e
+    except Exception as e:
+        raise RuntimeError(f"Could not reach Yoco API to verify key: {e}") from e
+
+
+def register_yoco_webhook(secret_key: str, webhook_url: str, name: str = "Appeal Desk Checkout Webhook") -> dict:
+    """Register an HTTPS webhook endpoint on Yoco and return its one-time whsec_... signing secret."""
+    clean_key = (secret_key or "").strip()
+    clean_url = (webhook_url or "").strip()
+    if not clean_key or not clean_url.startswith("https://"):
+        return {"ok": False, "secret": "", "error": "HTTPS domain required to register Yoco webhook."}
+
+    payload = {"name": name, "url": clean_url}
+    req = urllib.request.Request(
+        YOCO_WEBHOOKS_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {clean_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": _USER_AGENT,
+        },
+        method="POST",
+    )
+    try:
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            wh_secret = str(data.get("secret") or "").strip()
+            return {
+                "ok": bool(wh_secret),
+                "id": str(data.get("id") or ""),
+                "secret": wh_secret,
+                "mode": str(data.get("mode") or ""),
+                "url": str(data.get("url") or clean_url),
+            }
+    except urllib.error.HTTPError as e:
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="ignore")[:240]
+        except Exception:
+            pass
+        return {"ok": False, "secret": "", "error": f"HTTP {e.code}: {err_body or e.reason}"}
+    except Exception as e:
+        return {"ok": False, "secret": "", "error": str(e)}
 
 
 def verify_yoco_webhook_signature(
@@ -125,16 +214,15 @@ def verify_yoco_webhook_signature(
 
     secret_part = secret[6:] if secret.startswith("whsec_") else secret
     try:
-        secret_bytes = base64.b64decode(secret_part)
+        normalized_b64 = secret_part.replace("-", "+").replace("_", "/")
+        pad = "=" * ((4 - len(normalized_b64) % 4) % 4)
+        secret_bytes = base64.b64decode(normalized_b64 + pad)
     except Exception:
         secret_bytes = secret_part.encode("utf-8")
 
     signed_content = f"{webhook_id}.{webhook_timestamp}.".encode("utf-8") + raw_body
     expected_digest = base64.b64encode(hmac.new(secret_bytes, signed_content, hashlib.sha256).digest()).decode("ascii")
 
-    # webhook-signature can contain space-delimited entries like "v1,<base64sig>"
-    for token in webhook_signature.replace(",", " , ").split():
-        pass
     candidates = []
     for part in webhook_signature.split(" "):
         part = part.strip()

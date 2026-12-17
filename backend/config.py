@@ -1,4 +1,5 @@
 import os
+import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -10,6 +11,59 @@ DEFAULT_DEV_SECRET = "dev-academic-appeal-desk-secret-2026-change-in-production"
 
 _DOTENV_MTIME: float = 0.0
 _DOTENV_MANAGED_KEYS: set[str] = set()
+_DB_SETTINGS_CACHE: dict[str, str] = {}
+_DB_SETTINGS_TS: float = 0.0
+_DB_SETTINGS_TTL_SEC: float = 5.0
+
+
+def invalidate_db_settings_cache() -> None:
+    global _DB_SETTINGS_TS
+    _DB_SETTINGS_TS = 0.0
+
+
+def _load_db_settings() -> dict[str, str]:
+    global _DB_SETTINGS_CACHE, _DB_SETTINGS_TS
+    now = time.monotonic()
+    if _DB_SETTINGS_TS and (now - _DB_SETTINGS_TS) < _DB_SETTINGS_TTL_SEC:
+        return _DB_SETTINGS_CACHE
+    try:
+        from backend.db import DBConnection
+
+        with DBConnection() as db:
+            rows = db.fetchall("SELECT key, value FROM site_settings")
+            _DB_SETTINGS_CACHE = {str(r["key"]): str(r.get("value") or "").strip() for r in rows}
+            _DB_SETTINGS_TS = now
+            return _DB_SETTINGS_CACHE
+    except Exception:
+        return _DB_SETTINGS_CACHE
+
+
+def sync_local_dotenv(updates: dict[str, str]) -> None:
+    """Best-effort sync of updated keys to local .env during local development (no-op on Vercel)."""
+    if os.environ.get("VERCEL"):
+        return
+    env_path = ROOT_DIR / ".env"
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+        remaining = {k: (v or "").strip() for k, v in updates.items()}
+        new_lines: list[str] = []
+        for raw_line in lines:
+            stripped = raw_line.strip()
+            if stripped and not stripped.startswith("#") and "=" in stripped:
+                k = stripped.split("=", 1)[0].strip()
+                if k in remaining:
+                    new_lines.append(f"{k}={remaining.pop(k)}")
+                    continue
+            new_lines.append(raw_line)
+        for k, v in remaining.items():
+            new_lines.append(f"{k}={v}")
+        env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+        for k, v in updates.items():
+            os.environ[k] = (v or "").strip()
+            _DOTENV_MANAGED_KEYS.add(k)
+        _load_dotenv(force_reload=True)
+    except OSError:
+        pass
 
 
 def _load_dotenv(force_reload: bool = False) -> None:
@@ -69,7 +123,7 @@ def is_production() -> bool:
 def get_base_url(request_origin: str = "") -> str:
     if request_origin:
         return request_origin.rstrip("/")
-    return env("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+    return env("APP_BASE_URL", "http://localhost:8000").rstrip("/")
 
 
 def _normalize_postgres_url(raw_url: str) -> str:
@@ -170,20 +224,51 @@ def get_gmail_config() -> dict:
     return get_mail_config()
 
 
+def get_google_client_ids() -> list[str]:
+    raw = env("GOOGLE_CLIENT_ID", "")
+    if not raw:
+        return []
+    out: list[str] = []
+    for part in raw.replace(";", ",").split(","):
+        cleaned = part.strip().strip('"').strip("'").rstrip("/")
+        if cleaned and cleaned.endswith(".apps.googleusercontent.com") and " " not in cleaned:
+            out.append(cleaned)
+    return out
+
+
 def get_google_client_id() -> str:
-    return env("GOOGLE_CLIENT_ID", "")
+    ids = get_google_client_ids()
+    return ids[0] if ids else ""
+
+
+def _mask_key(val: str, prefix_len: int = 8, suffix_len: int = 4) -> str:
+    clean = (val or "").strip()
+    if not clean:
+        return ""
+    if len(clean) <= prefix_len + suffix_len + 2:
+        return clean[:4] + "••••"
+    return f"{clean[:prefix_len]}••••{clean[-suffix_len:]}"
 
 
 def get_yoco_config() -> dict:
-    secret = env("YOCO_SECRET_KEY", "")
-    public = env("YOCO_PUBLIC_KEY", "")
-    webhook_secret = env("YOCO_WEBHOOK_SECRET", "")
+    db_cfg = _load_db_settings()
+    secret = (db_cfg.get("yoco_secret_key") or env("YOCO_SECRET_KEY", "")).strip()
+    public = (db_cfg.get("yoco_public_key") or env("YOCO_PUBLIC_KEY", "")).strip()
+    webhook_secret = (db_cfg.get("yoco_webhook_secret") or env("YOCO_WEBHOOK_SECRET", "")).strip()
+    source = "admin_db" if db_cfg.get("yoco_secret_key") else ("env" if secret else "none")
+    is_live = secret.startswith("sk_live_")
+    is_test = (not secret) or secret.startswith("sk_test_") or (not is_live)
     return {
         "secret_key": secret,
         "public_key": public,
         "webhook_secret": webhook_secret,
         "configured": bool(secret),
-        "is_test_mode": (not secret) or secret.startswith("sk_test_"),
+        "webhook_configured": bool(webhook_secret),
+        "is_live_mode": is_live,
+        "is_test_mode": is_test,
+        "source": source,
+        "secret_key_masked": _mask_key(secret),
+        "webhook_secret_masked": _mask_key(webhook_secret, 6, 4),
     }
 
 
@@ -226,5 +311,11 @@ def get_admin_diagnostics() -> dict:
         "emailVerificationRequired": (otp_mode == "true") or (otp_mode == "auto" and mail["configured"]),
         "googleConfigured": bool(google_id),
         "yocoConfigured": yoco["configured"],
+        "yocoLiveMode": yoco["is_live_mode"],
         "yocoTestMode": yoco["is_test_mode"],
+        "yocoPublicKey": yoco["public_key"],
+        "yocoSecretMasked": yoco["secret_key_masked"],
+        "yocoWebhookConfigured": yoco["webhook_configured"],
+        "yocoWebhookMasked": yoco["webhook_secret_masked"],
+        "yocoSource": yoco["source"],
     }

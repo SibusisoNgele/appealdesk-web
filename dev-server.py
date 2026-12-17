@@ -7,7 +7,9 @@ using the exact same backend router deployed to Vercel.
 
 import argparse
 import os
+import socket
 import sys
+import threading
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -23,11 +25,17 @@ from backend.db import ensure_initialized
 from backend.router import handle_api_request
 
 
+class ThreadingHTTPServerV6(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 class FullStackDevHandler(SimpleHTTPRequestHandler):
     def end_headers(self) -> None:
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
+        self.send_header("Referrer-Policy", "no-referrer-when-downgrade")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         super().end_headers()
 
     def _is_api(self) -> bool:
@@ -35,6 +43,19 @@ class FullStackDevHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
+        host_hdr = (self.headers.get("Host") or "").strip()
+        if not parsed.path.startswith("/api") and (
+            host_hdr.startswith("127.0.0.1") or host_hdr.startswith("[::1]")
+        ):
+            port_part = f":{getattr(self.server, 'server_port', 8000)}"
+            if ":" in host_hdr and not host_hdr.startswith("["):
+                port_part = ":" + host_hdr.split(":", 1)[1]
+            elif "]:" in host_hdr:
+                port_part = ":" + host_hdr.split("]:", 1)[1]
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost{port_part}{self.path}")
+            self.end_headers()
+            return
         if parsed.path.startswith("/api"):
             handle_api_request(self, "GET")
             return
@@ -78,7 +99,7 @@ class FullStackDevHandler(SimpleHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run local full-stack server for Academic Appeal Desk.")
-    parser.add_argument("--host", default="127.0.0.1", help="Host interface (default: 127.0.0.1)")
+    parser.add_argument("--host", default="localhost", help="Host interface (default: localhost)")
     parser.add_argument("--port", type=int, default=8000, help="Port number (default: 8000)")
     parser.add_argument("--open", action="store_true", help="Open the client portal in the default browser")
     args = parser.parse_args()
@@ -86,9 +107,21 @@ def main() -> None:
     ensure_initialized()
     cfg = get_admin_diagnostics()
 
+    is_loopback = args.host.lower() in ("localhost", "127.0.0.1", "::1")
+    bind_host = "127.0.0.1" if is_loopback else args.host
+    public_host = "localhost" if is_loopback else args.host
+
     handler = partial(FullStackDevHandler, directory=str(ROOT_DIR))
-    server = ThreadingHTTPServer((args.host, args.port), handler)
-    url = f"http://{args.host}:{args.port}"
+    server = ThreadingHTTPServer((bind_host, args.port), handler)
+    v6_server = None
+    if is_loopback:
+        try:
+            v6_server = ThreadingHTTPServerV6(("::1", args.port), handler)
+            threading.Thread(target=v6_server.serve_forever, daemon=True).start()
+        except OSError:
+            v6_server = None
+
+    url = f"http://{public_host}:{args.port}"
 
     print("=" * 72)
     print("  Academic Appeal Desk - Full-Stack Local Server (Vercel-Compatible)")
@@ -107,6 +140,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\n[dev-server] Shutting down...")
     finally:
+        if v6_server is not None:
+            v6_server.server_close()
         server.server_close()
 
 

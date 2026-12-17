@@ -209,6 +209,13 @@ def _ddl_statements(pg: bool) -> list[str]:
             created_at TEXT NOT NULL
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS site_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        )
+        """,
     ]
 
 
@@ -286,6 +293,40 @@ def ensure_initialized() -> None:
                 )
 
         _SCHEMA_INITIALIZED = True
+
+
+def ensure_site_settings_table(db: DBConnection) -> None:
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS site_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+
+
+def get_site_settings(db: DBConnection, keys: Optional[list[str]] = None) -> dict[str, str]:
+    ensure_site_settings_table(db)
+    if keys:
+        placeholders = ", ".join("?" for _ in keys)
+        rows = db.fetchall(f"SELECT key, value FROM site_settings WHERE key IN ({placeholders})", tuple(keys))
+    else:
+        rows = db.fetchall("SELECT key, value FROM site_settings")
+    return {str(r["key"]): str(r.get("value") or "") for r in rows}
+
+
+def set_site_settings(db: DBConnection, updates: dict[str, str]) -> None:
+    ensure_site_settings_table(db)
+    now = utc_now_iso()
+    for k, v in updates.items():
+        clean_val = (v or "").strip()
+        existing = db.fetchone("SELECT key FROM site_settings WHERE key = ?", (k,))
+        if existing:
+            db.execute("UPDATE site_settings SET value = ?, updated_at = ? WHERE key = ?", (clean_val, now, k))
+        else:
+            db.execute("INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)", (k, clean_val, now))
 
 
 def _seed_demo_clients(

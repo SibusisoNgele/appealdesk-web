@@ -67,6 +67,15 @@ async function apiRequest(url, options = {}) {
 }
 
 async function initClientPortal() {
+  // Google Identity Services rejects raw IP origins like http://127.0.0.1:8000.
+  // Automatically switch loopback IPs to http://localhost:<port> before GIS mounts.
+  if (window.location.hostname === '127.0.0.1' || window.location.hostname === '[::1]') {
+    const portPart = window.location.port ? `:${window.location.port}` : '';
+    const targetUrl = `${window.location.protocol}//localhost${portPart}${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.location.replace(targetUrl);
+    return;
+  }
+
   try {
     const [cfg, me] = await Promise.all([
       apiRequest('/api/config/public'),
@@ -87,11 +96,23 @@ async function initClientPortal() {
     const portalDeepLink = params.get('portal');
 
     if (yocoStatus === 'success' && portalState.authenticated) {
-      try {
-        const confirmed = await apiRequest('/api/client/checkout/confirm', {
+      const confirmCheckout = () =>
+        apiRequest('/api/client/checkout/confirm', {
           method: 'POST',
           body: JSON.stringify({ fromYocoSuccess: true }),
         });
+      try {
+        let confirmed;
+        try {
+          confirmed = await confirmCheckout();
+        } catch (firstErr) {
+          if (firstErr.status === 402) {
+            await new Promise(r => setTimeout(r, 2000));
+            confirmed = await confirmCheckout();
+          } else {
+            throw firstErr;
+          }
+        }
         portalState.profile = confirmed.profile;
         portalState.portalTab = 'agent';
         showToast('Yoco payment confirmed! Your Faculty Specialist Agent is now connected.', 'emerald');
@@ -221,21 +242,42 @@ function renderPortalWorkspace() {
 function mountGoogleSignInButton() {
   const host = document.getElementById('googleSignInMount');
   if (!host) return;
-  const clientId = portalState.publicConfig?.googleClientId || '';
-  if (!clientId) {
+  const clientId = (portalState.publicConfig?.googleClientId || '').trim();
+  if (!clientId || !clientId.endsWith('.apps.googleusercontent.com')) {
     host.innerHTML = '';
     return;
   }
 
+  const hostname = window.location.hostname || '';
+  if (hostname === '127.0.0.1' || hostname === '[::1]') {
+    const portPart = window.location.port ? `:${window.location.port}` : '';
+    window.location.replace(`${window.location.protocol}//localhost${portPart}${window.location.pathname}${window.location.search}${window.location.hash}`);
+    return;
+  }
+
+  const isRawLanIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+  if (window.location.protocol === 'file:' || isRawLanIp) {
+    const portPart = window.location.port ? `:${window.location.port}` : ':8000';
+    host.innerHTML = `<p class="text-xs text-slate-500 text-center">Google Sign-In requires <a href="http://localhost${portPart}" class="font-semibold wits-navy-text underline">http://localhost${portPart}</a> or an HTTPS domain.</p>`;
+    return;
+  }
+
+  let attempts = 0;
   const initGsi = () => {
+    const liveHost = document.getElementById('googleSignInMount');
+    if (!liveHost) return true;
     if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
     window.google.accounts.id.initialize({
       client_id: clientId,
       callback: handleGoogleCredentialResponse,
+      ux_mode: 'popup',
+      auto_select: false,
+      itp_support: true,
+      context: portalState.authTab === 'login' ? 'signin' : 'signup',
     });
-    host.innerHTML = '';
-    const btnWidth = Math.min(340, Math.max(240, (host.clientWidth || 300) - 8));
-    window.google.accounts.id.renderButton(host, {
+    liveHost.innerHTML = '';
+    const btnWidth = Math.min(340, Math.max(240, (liveHost.clientWidth || 300) - 8));
+    window.google.accounts.id.renderButton(liveHost, {
       theme: 'outline',
       size: 'large',
       width: btnWidth,
@@ -245,8 +287,19 @@ function mountGoogleSignInButton() {
     return true;
   };
 
+  if (portalState._gsiRetryTimer) {
+    clearInterval(portalState._gsiRetryTimer);
+    portalState._gsiRetryTimer = null;
+  }
+
   if (!initGsi()) {
-    setTimeout(initGsi, 600);
+    portalState._gsiRetryTimer = setInterval(() => {
+      attempts += 1;
+      if (initGsi() || attempts >= 15) {
+        clearInterval(portalState._gsiRetryTimer);
+        portalState._gsiRetryTimer = null;
+      }
+    }, 400);
   }
 }
 

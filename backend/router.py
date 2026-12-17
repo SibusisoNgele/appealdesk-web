@@ -40,18 +40,27 @@ from backend.config import (
     get_public_config,
     get_require_email_otp,
     get_yoco_config,
+    invalidate_db_settings_cache,
     is_production,
+    sync_local_dotenv,
 )
-from backend.db import DBConnection, ensure_initialized, is_postgres, utc_now_iso
+from backend.db import DBConnection, ensure_initialized, is_postgres, set_site_settings, utc_now_iso
 from backend.mailer import (
     send_agent_contact_email,
     send_case_understanding_email,
+    send_email,
     send_final_package_email,
     send_otp_email,
     send_payment_confirmed_email,
     send_welcome_email,
 )
-from backend.payments import create_yoco_checkout, fetch_yoco_checkout_status, verify_yoco_webhook_signature
+from backend.payments import (
+    create_yoco_checkout,
+    fetch_yoco_checkout_status,
+    register_yoco_webhook,
+    verify_yoco_secret_key,
+    verify_yoco_webhook_signature,
+)
 from backend.pdf_generator import generate_case_pdf
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB per uploaded document
@@ -71,8 +80,12 @@ def _safe_json(text: Optional[str], fallback: Any) -> Any:
 def _get_origin(headers) -> str:
     raw_proto = headers.get("X-Forwarded-Proto") or "http"
     proto = raw_proto.split(",")[0].strip().lower() or "http"
-    raw_host = headers.get("X-Forwarded-Host") or headers.get("Host") or "127.0.0.1:8000"
-    host = raw_host.split(",")[0].strip() or "127.0.0.1:8000"
+    raw_host = headers.get("X-Forwarded-Host") or headers.get("Host") or "localhost:8000"
+    host = raw_host.split(",")[0].strip() or "localhost:8000"
+    if host.startswith("127.0.0.1:"):
+        host = "localhost:" + host.split(":", 1)[1]
+    elif host == "127.0.0.1":
+        host = "localhost"
     return f"{proto}://{host}"
 
 
@@ -369,6 +382,8 @@ def _try_serve_static_on_vercel(handler, path: str) -> bool:
     data = target.read_bytes()
     handler.send_response(200)
     handler.send_header("Content-Type", ctype)
+    handler.send_header("Referrer-Policy", "no-referrer-when-downgrade")
+    handler.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
     handler.send_header("Cache-Control", "public, max-age=60" if rel.startswith("assets/") else "no-cache")
     handler.send_header("Content-Length", str(len(data)))
     handler.end_headers()
@@ -406,32 +421,47 @@ def handle_api_request(handler, method: str) -> None:
             return _send_json(handler, 200, {"ok": True, **get_public_config(), "plans": list(PLANS.values()), "stages": STAGES})
 
         # ------------------------------------------------------------------
-        # YOCO WEBHOOK (RAW BODY SIGNATURE VERIFICATION)
+        # YOCO WEBHOOK (RAW BODY SIGNATURE + API VERIFICATION)
         # ------------------------------------------------------------------
         if method == "POST" and path == "/api/webhooks/yoco":
             raw_body = _read_body_bytes(handler)
+            yoco_cfg = get_yoco_config()
+            if not yoco_cfg["configured"]:
+                return _send_json(handler, 400, {"ok": False, "error": "Yoco gateway is not configured."})
+
             wh_id = handler.headers.get("webhook-id", "")
             wh_ts = handler.headers.get("webhook-timestamp", "")
             wh_sig = handler.headers.get("webhook-signature", "")
-            if not verify_yoco_webhook_signature(raw_body, wh_id, wh_ts, wh_sig):
-                return _send_json(handler, 400, {"ok": False, "error": "Invalid Yoco webhook signature."})
+            sig_verified = False
+            if yoco_cfg["webhook_configured"]:
+                if not verify_yoco_webhook_signature(raw_body, wh_id, wh_ts, wh_sig):
+                    return _send_json(handler, 400, {"ok": False, "error": "Invalid Yoco webhook signature."})
+                sig_verified = True
 
             event = json.loads(raw_body.decode("utf-8"))
             if event.get("type") == "payment.succeeded":
                 payload = event.get("payload") or {}
                 meta = payload.get("metadata") or {}
                 checkout_id = meta.get("checkoutId") or payload.get("checkoutId") or ""
-                case_id_str = meta.get("caseId") or ""
+                case_id_str = str(meta.get("caseId") or "")
                 with DBConnection() as db:
                     case_row = None
-                    if case_id_str.isdigit():
+                    if case_id_str.isdigit() and int(case_id_str) > 0:
                         case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (int(case_id_str),))
                     if not case_row and checkout_id:
                         case_row = db.fetchone("SELECT * FROM cases WHERE yoco_checkout_id = ?", (checkout_id,))
                     if case_row and case_row.get("payment_status") != "Paid":
+                        stored_chk_id = (case_row.get("yoco_checkout_id") or checkout_id or "").strip()
+                        ref = payload.get("id") or stored_chk_id or f"YOCO-{case_row['id']}"
+                        if not sig_verified:
+                            if not stored_chk_id:
+                                return _send_json(handler, 400, {"ok": False, "error": "Cannot verify unsigned webhook without checkout ID."})
+                            chk = fetch_yoco_checkout_status(stored_chk_id)
+                            if not chk.get("completed"):
+                                return _send_json(handler, 400, {"ok": False, "error": "Checkout status not completed on Yoco."})
+                            ref = chk.get("payment_id") or ref
                         user = db.fetchone("SELECT * FROM users WHERE id = ?", (case_row["user_id"],))
                         if user:
-                            ref = payload.get("id") or checkout_id or f"YOCO-{case_row['id']}"
                             _complete_payment_and_connect_agent(db, user, case_row, ref, "Paid", origin)
             return _send_json(handler, 200, {"received": True})
 
@@ -1250,6 +1280,177 @@ def handle_api_request(handler, method: str) -> None:
                 admin = _get_session_user(handler, db, "admin")
                 if not admin:
                     return _send_json(handler, 401, {"ok": False, "error": "Administrator login required."})
+
+                if method == "POST" and path == "/api/admin/settings/yoco":
+                    body = _read_json_body(handler)
+                    if body.get("clearKeys"):
+                        set_site_settings(
+                            db,
+                            {
+                                "yoco_secret_key": "",
+                                "yoco_public_key": "",
+                                "yoco_webhook_secret": "",
+                            },
+                        )
+                        db.commit()
+                        sync_local_dotenv({"YOCO_SECRET_KEY": "", "YOCO_PUBLIC_KEY": "", "YOCO_WEBHOOK_SECRET": ""})
+                        invalidate_db_settings_cache()
+                        return _send_json(
+                            handler,
+                            200,
+                            {
+                                "ok": True,
+                                "message": "Cleared saved Yoco gateway keys.",
+                                "config": get_admin_diagnostics(),
+                            },
+                        )
+
+                    current_yoco = get_yoco_config()
+                    raw_secret = (body.get("secretKey") or "").strip()
+                    raw_public = (body.get("publicKey") if "publicKey" in body else current_yoco["public_key"]) or ""
+                    raw_wh = (body.get("webhookSecret") or "").strip()
+
+                    secret_to_save = raw_secret or current_yoco["secret_key"]
+                    public_to_save = raw_public.strip()
+                    wh_to_save = raw_wh or current_yoco["webhook_secret"]
+
+                    if not secret_to_save:
+                        return _send_json(
+                            handler,
+                            400,
+                            {
+                                "ok": False,
+                                "error": "Please enter your Yoco Secret Key (starts with sk_live_ or sk_test_).",
+                            },
+                        )
+                    if public_to_save and not (public_to_save.startswith("pk_live_") or public_to_save.startswith("pk_test_")):
+                        return _send_json(
+                            handler,
+                            400,
+                            {"ok": False, "error": "Yoco Public Key must start with 'pk_live_' or 'pk_test_' (or leave it blank)."},
+                        )
+                    if raw_wh and not raw_wh.startswith("whsec_"):
+                        return _send_json(
+                            handler,
+                            400,
+                            {"ok": False, "error": "Yoco Webhook Secret must start with 'whsec_' (or leave blank to auto-register on HTTPS)."},
+                        )
+
+                    try:
+                        verify_res = verify_yoco_secret_key(secret_to_save)
+                    except ValueError as exc:
+                        return _send_json(handler, 400, {"ok": False, "error": str(exc)})
+                    except RuntimeError as exc:
+                        return _send_json(handler, 502, {"ok": False, "error": str(exc)})
+
+                    # If secret key mode changed (e.g. test -> live) and no explicit webhookSecret was entered, re-register webhook cleanly
+                    mode_changed = bool(raw_secret and current_yoco["secret_key"] and (raw_secret[:8] != current_yoco["secret_key"][:8]))
+                    if mode_changed and not raw_wh:
+                        wh_to_save = ""
+
+                    webhook_note = ""
+                    if origin.startswith("https://") and not wh_to_save and bool(body.get("autoRegisterWebhook", True)):
+                        wh_reg = register_yoco_webhook(secret_to_save, f"{origin}/api/webhooks/yoco")
+                        if wh_reg.get("ok") and wh_reg.get("secret"):
+                            wh_to_save = wh_reg["secret"]
+                            webhook_note = " Webhook auto-registered with Yoco."
+
+                    set_site_settings(
+                        db,
+                        {
+                            "yoco_secret_key": secret_to_save,
+                            "yoco_public_key": public_to_save,
+                            "yoco_webhook_secret": wh_to_save,
+                        },
+                    )
+                    db.commit()
+                    sync_local_dotenv(
+                        {
+                            "YOCO_SECRET_KEY": secret_to_save,
+                            "YOCO_PUBLIC_KEY": public_to_save,
+                            "YOCO_WEBHOOK_SECRET": wh_to_save,
+                        }
+                    )
+                    invalidate_db_settings_cache()
+                    mode_label = "LIVE" if verify_res.get("mode") == "live" else "TEST / SANDBOX"
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "mode": verify_res.get("mode"),
+                            "message": f"Yoco {mode_label} key verified with Yoco and activated for online card & Instant EFT checkout!{webhook_note}",
+                            "config": get_admin_diagnostics(),
+                        },
+                    )
+
+                if method == "POST" and path == "/api/admin/settings/yoco/register-webhook":
+                    body = _read_json_body(handler)
+                    current_yoco = get_yoco_config()
+                    if not current_yoco["configured"]:
+                        return _send_json(handler, 400, {"ok": False, "error": "Save your Yoco Secret Key first before registering a webhook."})
+                    target_url = (body.get("webhookUrl") or f"{origin}/api/webhooks/yoco").strip()
+                    if not target_url.startswith("https://"):
+                        return _send_json(
+                            handler,
+                            400,
+                            {
+                                "ok": False,
+                                "error": "Yoco webhooks require a live HTTPS URL (e.g. https://appealdesk.co.za/api/webhooks/yoco). Open /admin on your live domain to auto-register.",
+                            },
+                        )
+                    wh_reg = register_yoco_webhook(current_yoco["secret_key"], target_url)
+                    if not wh_reg.get("ok") or not wh_reg.get("secret"):
+                        return _send_json(
+                            handler,
+                            502,
+                            {
+                                "ok": False,
+                                "error": f"Could not auto-register Yoco webhook ({wh_reg.get('error') or 'unknown error'}). Note: payments still confirm automatically via Yoco API verification.",
+                            },
+                        )
+                    set_site_settings(db, {"yoco_webhook_secret": wh_reg["secret"]})
+                    db.commit()
+                    sync_local_dotenv({"YOCO_WEBHOOK_SECRET": wh_reg["secret"]})
+                    invalidate_db_settings_cache()
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "message": f"Yoco webhook registered for {target_url} and signing secret saved!",
+                            "config": get_admin_diagnostics(),
+                        },
+                    )
+
+                if method == "POST" and path == "/api/admin/settings/yoco/test-checkout":
+                    current_yoco = get_yoco_config()
+                    if not current_yoco["configured"]:
+                        return _send_json(handler, 400, {"ok": False, "error": "Save your Yoco Secret Key first to test checkout creation."})
+                    try:
+                        chk = create_yoco_checkout(
+                            amount_zar=2,
+                            case_id=0,
+                            ticket_ref="ADMIN-VERIFY",
+                            user_id=admin["id"],
+                            tier_id="verify",
+                            plan_name="Appeal Desk Gateway Check",
+                            base_url=origin,
+                        )
+                    except RuntimeError as exc:
+                        return _send_json(handler, 502, {"ok": False, "error": str(exc)})
+                    mode_label = "LIVE" if current_yoco["is_live_mode"] else "TEST / SANDBOX"
+                    return _send_json(
+                        handler,
+                        200,
+                        {
+                            "ok": True,
+                            "mode": "live" if current_yoco["is_live_mode"] else "test",
+                            "checkoutId": chk["checkout_id"],
+                            "redirectUrl": chk["redirect_url"],
+                            "message": f"Yoco {mode_label} Checkout session created! Click 'Preview Hosted Checkout' to inspect your live payment page.",
+                        },
+                    )
 
                 if method == "POST" and path == "/api/admin/test-email":
                     body = _read_json_body(handler)

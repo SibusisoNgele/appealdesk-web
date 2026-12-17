@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 import secrets
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -11,7 +12,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from backend.config import get_app_secret, get_google_client_id
+from backend.config import get_app_secret, get_google_client_id, get_google_client_ids
 
 CLIENT_COOKIE_NAME = "aad_session"
 ADMIN_COOKIE_NAME = "aad_admin_session"
@@ -132,26 +133,27 @@ def make_set_cookie_header(name: str, value: str, max_age: int = SESSION_TTL_SEC
 
 def verify_google_id_token(id_token: str) -> dict:
     """Verify a real Google Identity Services ID token via Google's tokeninfo endpoint."""
-    client_id = get_google_client_id()
-    if not client_id:
-        raise ValueError("GOOGLE_CLIENT_ID is not configured in .env yet.")
+    allowed_ids = get_google_client_ids()
+    if not allowed_ids:
+        raise ValueError("GOOGLE_CLIENT_ID is not configured with a valid .apps.googleusercontent.com Web Client ID.")
     if not id_token or len(id_token) < 20:
         raise ValueError("Missing or malformed Google credential token.")
 
     url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": id_token})
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
             info = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise ValueError(f"Google token verification rejected ({e.code}).") from e
     except Exception as e:
         raise ValueError(f"Could not reach Google verification service: {e}") from e
 
-    aud = info.get("aud", "")
-    iss = info.get("iss", "")
-    if aud != client_id:
-        raise ValueError("Google sign-in Client ID mismatch. Please check GOOGLE_CLIENT_ID.")
+    aud = (info.get("aud") or "").strip()
+    iss = (info.get("iss") or "").strip()
+    if aud not in allowed_ids:
+        raise ValueError("Google sign-in Client ID mismatch. Please verify GOOGLE_CLIENT_ID matches your Web application Client ID.")
     if iss and iss not in ("accounts.google.com", "https://accounts.google.com"):
         raise ValueError("Invalid Google token issuer.")
     try:
