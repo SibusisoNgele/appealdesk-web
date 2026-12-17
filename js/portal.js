@@ -1055,21 +1055,43 @@ function buildClientOverviewTabHtml(p) {
         </div>
 
         <div class="corp-panel p-5 space-y-3">
-          <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Case PDFs</h3>
-          <div class="space-y-2">
-            <a href="/api/client/pdf/compiled-pack" class="w-full btn-corp-primary px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span>Final Compiled Pack PDF</span><span>&darr;</span>
-            </a>
-            <a href="/api/client/pdf/appeal-letter" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span>Appeal Letter PDF</span><span>&darr;</span>
-            </a>
-            <a href="/api/client/pdf/case-summary" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span>Case Summary PDF</span><span>&darr;</span>
-            </a>
-            <a href="/api/client/pdf/receipt" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span>Payment Receipt PDF</span><span>&darr;</span>
-            </a>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Case PDFs</h3>
+            ${!c.is_paid ? `<span class="font-corporate-mono text-[10.5px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900">LOCKED</span>` : ''}
           </div>
+          ${!c.is_paid ? `
+            <p class="text-xs text-slate-600 leading-relaxed">Select your advisory plan and complete Yoco payment (or apply a waiver code) to unlock your compiled appeal PDFs.</p>
+            <div class="space-y-1.5 text-xs text-slate-600">
+              <div class="px-3 py-2 rounded bg-slate-100/90 border border-slate-200 flex items-center justify-between"><span>Final Compiled Pack PDF</span><span class="font-corporate-mono text-[10.5px] font-semibold text-slate-500">Pay to Unlock</span></div>
+              <div class="px-3 py-2 rounded bg-slate-100/90 border border-slate-200 flex items-center justify-between"><span>Appeal Letter PDF</span><span class="font-corporate-mono text-[10.5px] font-semibold text-slate-500">Pay to Unlock</span></div>
+              <div class="px-3 py-2 rounded bg-slate-100/90 border border-slate-200 flex items-center justify-between"><span>Case Summary PDF</span><span class="font-corporate-mono text-[10.5px] font-semibold text-slate-500">Pay to Unlock</span></div>
+              <div class="px-3 py-2 rounded bg-slate-100/90 border border-slate-200 flex items-center justify-between"><span>Payment Receipt PDF</span><span class="font-corporate-mono text-[10.5px] font-semibold text-slate-500">Pay to Unlock</span></div>
+            </div>
+            <button type="button" onclick="setClientPortalTab('plan')" class="w-full btn-corp-primary px-3.5 py-2.5 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center">
+              Unlock PDFs: Plan &amp; Pay &rarr;
+            </button>
+          ` : `
+            <div class="space-y-2">
+              ${(c.can_download_full_pack || c.plan_tier !== 'tier1' || c.stage === 'final_ready') ? `
+                <a href="/api/client/pdf/compiled-pack" class="w-full btn-corp-primary px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
+                  <span>Final Compiled Pack PDF</span><span>&darr;</span>
+                </a>
+                <a href="/api/client/pdf/appeal-letter" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
+                  <span>Appeal Letter PDF</span><span>&darr;</span>
+                </a>
+              ` : `
+                <button type="button" onclick="portalState.selectedTier = 'tier2'; setClientPortalTab('plan');" class="w-full btn-corp-secondary px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between">
+                  <span>Full Letter &amp; Pack (Upgrade Tier 2)</span><span>&rarr;</span>
+                </button>
+              `}
+              <a href="/api/client/pdf/case-summary" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
+                <span>Case Summary PDF</span><span>&darr;</span>
+              </a>
+              <a href="/api/client/pdf/receipt" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
+                <span>Payment Receipt PDF</span><span>&darr;</span>
+              </a>
+            </div>
+          `}
         </div>
 
         <div class="corp-panel p-5 space-y-2.5">
@@ -1084,6 +1106,21 @@ function buildClientOverviewTabHtml(p) {
           </div>
         </div>
       </div>
+
+      ${!c.is_paid ? `
+        <div class="photo-bg-panel p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4" style="border-top: 3px solid #002855;">
+          <img src="assets/images/great-hall-main.jpg" alt="" aria-hidden="true" class="photo-bg-media" />
+          <div class="photo-bg-wash" aria-hidden="true"></div>
+          <div class="space-y-1.5">
+            <h3 class="font-corporate-serif text-base sm:text-lg font-semibold wits-navy-text">Ready for Specialist Review &amp; Compiled Appeal PDF?</h3>
+            <p class="text-xs sm:text-sm text-slate-700">Choose your fixed-fee ZAR plan and complete Yoco checkout (or apply a hardship waiver) to connect your Faculty Specialist and unlock your PDFs.</p>
+            ${buildYocoTrustStripHtml()}
+          </div>
+          <button type="button" onclick="setClientPortalTab('plan')" class="btn-corp-primary px-5 py-3 text-xs sm:text-sm font-semibold shrink-0 tap-target">
+            Proceed to Plan &amp; Yoco Payment &rarr;
+          </button>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -1274,6 +1311,32 @@ function buildClientPlanTabHtml(p) {
             <button type="button" onclick="setClientPortalTab('agent')" class="btn-corp-primary px-4 py-2.5 text-sm font-semibold tap-target inline-flex items-center justify-center">Go to Agent Workspace &rarr;</button>
           </div>
         </div>
+      ` : (c.payment_status === 'Pending Yoco' && c.yoco_checkout_id) ? `
+        <div class="corp-panel p-4 sm:p-5 bg-amber-50/85 border-amber-300 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <div class="font-semibold text-amber-950 text-sm sm:text-base">Yoco Payment Session Open (${escapeHtml(c.ticket_ref)})</div>
+              <p class="text-xs sm:text-sm text-amber-900">
+                ${c.yoco_checkout_id.startsWith('YOCOLINK-')
+                  ? 'Completed payment on the Yoco Payment Page? Enter your Yoco receipt reference below so our billing desk can confirm immediately.'
+                  : 'Already completed payment in your Yoco window? Click Verify My Payment below to confirm immediately and unlock your specialist & PDFs.'}
+              </p>
+            </div>
+            ${!c.yoco_checkout_id.startsWith('YOCOLINK-') ? `
+              <button type="button" onclick="handleVerifyPendingYocoPayment()" ${portalState.busy ? 'disabled' : ''} class="btn-corp-primary px-4 py-2.5 text-xs sm:text-sm font-semibold shrink-0">
+                ${portalState.busy ? 'Checking Yoco...' : 'Verify My Payment Now &rarr;'}
+              </button>
+            ` : ''}
+          </div>
+          ${c.yoco_checkout_id.startsWith('YOCOLINK-') ? `
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="inpYocoLinkRef" type="text" value="${escapeHtml(c.payment_ref || '')}" placeholder="Enter Yoco receipt / card reference..." class="corp-input px-3.5 py-2 text-xs sm:text-sm rounded flex-1" />
+              <button type="button" onclick="handleVerifyPendingYocoPayment()" ${portalState.busy ? 'disabled' : ''} class="btn-corp-primary px-4 py-2 text-xs sm:text-sm font-semibold shrink-0">
+                Submit Payment Reference &rarr;
+              </button>
+            </div>
+          ` : ''}
+        </div>
       ` : ''}
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -1373,6 +1436,35 @@ async function handleStartYocoCheckout() {
     } else if (res.redirectUrl) {
       window.location.href = res.redirectUrl;
       return;
+    }
+  } catch (err) {
+    portalState.inlineError = err.message;
+  } finally {
+    portalState.busy = false;
+    renderPortalWorkspace();
+  }
+}
+
+async function handleVerifyPendingYocoPayment() {
+  portalState.busy = true;
+  portalState.inlineError = '';
+  portalState.inlineNotice = '';
+  const refEl = document.getElementById('inpYocoLinkRef');
+  const paymentRef = refEl ? refEl.value.trim() : '';
+  renderPortalWorkspace();
+  try {
+    const res = await apiRequest('/api/client/checkout/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ fromYocoSuccess: true, paymentRef }),
+    });
+    portalState.profile = res.profile;
+    if (res.pendingVerification) {
+      portalState.inlineNotice = res.message;
+      showToast(res.message, 'navy');
+    } else {
+      portalState.portalTab = 'agent';
+      portalState.inlineNotice = res.message || 'Payment confirmed!';
+      showToast('Yoco payment confirmed! Your Faculty Specialist Agent is now connected.', 'emerald');
     }
   } catch (err) {
     portalState.inlineError = err.message;
@@ -1816,6 +1908,21 @@ function buildClientUploadsAndChecklistTabHtml(p) {
           </div>
         </div>
       </div>
+
+      ${!c.is_paid ? `
+        <div class="photo-bg-panel p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4" style="border-top: 3px solid #002855;">
+          <img src="assets/images/great-hall-main.jpg" alt="" aria-hidden="true" class="photo-bg-media" />
+          <div class="photo-bg-wash" aria-hidden="true"></div>
+          <div class="space-y-1.5">
+            <h3 class="font-corporate-serif text-base sm:text-lg font-semibold wits-navy-text">Ready for Specialist Review &amp; Compiled Appeal PDF?</h3>
+            <p class="text-xs sm:text-sm text-slate-700">Choose your fixed-fee ZAR plan and complete Yoco checkout (or apply a hardship waiver) to connect your Faculty Specialist and unlock your PDFs.</p>
+            ${buildYocoTrustStripHtml()}
+          </div>
+          <button type="button" onclick="setClientPortalTab('plan')" class="btn-corp-primary px-5 py-3 text-xs sm:text-sm font-semibold shrink-0 tap-target">
+            Proceed to Plan &amp; Yoco Payment &rarr;
+          </button>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -2129,61 +2236,109 @@ async function handleSendClientMessage(ev) {
   }
 }
 
+function escapeSrcdocHtml(rawHtml) {
+  let localized = String(rawHtml || '');
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    localized = localized.replace(/https:\/\/appealdesk\.co\.za\/assets\/images\//g, `${window.location.origin}/assets/images/`);
+  }
+  return localized
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function buildClientPdfsAndEmailsTabHtml(p) {
   const c = p.case;
   const emails = p.emails || [];
+  const fullPackUnlocked = Boolean(c.can_download_full_pack || (c.is_paid && (c.plan_tier !== 'tier1' || c.stage === 'final_ready')));
   const pdfCards = [
     {
       key: 'compiled-pack',
       title: 'Final Compiled Appeal Pack (PDF)',
       desc: 'Your complete Appeal Letter, annexure list, Q&A answers, and Self-Service upload steps.',
       primary: true,
+      requiresFullPack: true,
     },
     {
       key: 'appeal-letter',
       title: 'Motivational Appeal Letter (PDF)',
       desc: 'Your ready-to-upload Wits readmission appeal letter.',
       primary: false,
+      requiresFullPack: true,
     },
     {
       key: 'case-summary',
       title: 'Case Check & Checklist (PDF)',
       desc: 'Summary of your codes, deadline, required forms, and 2027 plan.',
       primary: false,
+      requiresFullPack: false,
     },
     {
       key: 'receipt',
       title: 'Payment Receipt (PDF)',
       desc: 'Official ZAR payment or hardship waiver receipt.',
       primary: false,
+      requiresFullPack: false,
     },
   ];
 
   return `
     <div class="space-y-5 sm:space-y-6">
       <div class="corp-panel p-4 sm:p-6 space-y-4">
-        <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Appeal PDFs</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Appeal PDFs</h2>
+          ${!c.is_paid ? `<span class="font-corporate-mono text-xs font-bold px-2.5 py-1 rounded bg-amber-100 text-amber-900">LOCKED UNTIL PLAN PAYMENT</span>` : ''}
+        </div>
+
+        ${!c.is_paid ? `
+          <div class="p-4 sm:p-5 rounded-lg bg-[#faf8f4] border border-slate-300 flex flex-col md:flex-row md:items-center justify-between gap-4" style="border-left: 4px solid #002855;">
+            <div class="space-y-1.5">
+              <div class="font-semibold wits-navy-text text-sm sm:text-base">Complete Your Plan Payment to Unlock &amp; Download Case PDFs</div>
+              <p class="text-xs sm:text-sm text-slate-700">Pay securely once-off in ZAR via Yoco (Visa, Mastercard, or Instant EFT) or apply an eligible hardship waiver code.</p>
+              ${buildYocoTrustStripHtml()}
+            </div>
+            <button type="button" onclick="setClientPortalTab('plan')" class="btn-corp-primary px-5 py-2.5 text-xs sm:text-sm font-semibold shrink-0 tap-target">
+              Choose Plan &amp; Pay via Yoco &rarr;
+            </button>
+          </div>
+        ` : ''}
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           ${pdfCards.map((doc, dIdx) => {
             const accent = doc.key === 'compiled-pack' ? '#002855' : doc.key === 'appeal-letter' ? '#0d4785' : doc.key === 'case-summary' ? '#0f766e' : '#059669';
             const badge = doc.key === 'compiled-pack' ? 'PACK' : doc.key === 'appeal-letter' ? 'WRC-1' : doc.key === 'case-summary' ? 'AUDIT' : 'ZAR';
+            const unlocked = c.is_paid && (!doc.requiresFullPack || fullPackUnlocked);
+            const needsTierUpgrade = c.is_paid && doc.requiresFullPack && !fullPackUnlocked;
             return `
-            <div style="--cascade-delay: ${dIdx * 60}ms;" class="cascade-item interactive-card card-3d p-4 sm:p-5 ${doc.primary ? 'border-[#002855]' : ''} flex flex-col justify-between gap-4">
+            <div style="--cascade-delay: ${dIdx * 60}ms;" class="cascade-item interactive-card card-3d p-4 sm:p-5 ${doc.primary ? 'border-[#002855]' : ''} ${!unlocked ? 'opacity-90' : ''} flex flex-col justify-between gap-4">
               <div class="flex items-start gap-3.5 sm:gap-4">
                 ${buildMiniPdfFolioSvg(accent, badge)}
                 <div class="space-y-1.5 min-w-0">
-                  <h3 class="font-corporate-serif text-base font-semibold wits-navy-text leading-snug">${escapeHtml(doc.title)}</h3>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-corporate-serif text-base font-semibold wits-navy-text leading-snug">${escapeHtml(doc.title)}</h3>
+                    ${!unlocked ? `<span class="font-corporate-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">${needsTierUpgrade ? 'TIER 2+' : 'LOCKED'}</span>` : ''}
+                  </div>
                   <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">${escapeHtml(doc.desc)}</p>
                 </div>
               </div>
               <div class="flex flex-wrap gap-2 pl-0 sm:pl-14">
-                <a href="/api/client/pdf/${doc.key}" class="${doc.primary ? 'btn-corp-primary' : 'btn-corp-secondary'} flex-1 sm:flex-initial justify-center px-4 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center">
-                  <span>Download PDF &darr;</span>
-                </a>
-                <a href="/api/client/pdf/${doc.key}?inline=1" target="_blank" rel="noopener noreferrer" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center">
-                  <span>Preview &nearr;</span>
-                </a>
+                ${unlocked ? `
+                  <a href="/api/client/pdf/${doc.key}" class="${doc.primary ? 'btn-corp-primary' : 'btn-corp-secondary'} flex-1 sm:flex-initial justify-center px-4 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center">
+                    <span>Download PDF &darr;</span>
+                  </a>
+                  <a href="/api/client/pdf/${doc.key}?inline=1" target="_blank" rel="noopener noreferrer" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center">
+                    <span>Preview &nearr;</span>
+                  </a>
+                ` : needsTierUpgrade ? `
+                  <button type="button" onclick="portalState.selectedTier = 'tier2'; setClientPortalTab('plan');" class="btn-corp-primary flex-1 sm:flex-initial justify-center px-4 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center">
+                    <span>Upgrade to Full Pack (R 450) &rarr;</span>
+                  </button>
+                ` : `
+                  <button type="button" onclick="setClientPortalTab('plan')" class="${doc.primary ? 'btn-corp-primary' : 'btn-corp-secondary'} flex-1 sm:flex-initial justify-center px-4 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center">
+                    <span>Unlock via Plan &amp; Pay &rarr;</span>
+                  </button>
+                `}
               </div>
             </div>
           `;}).join('')}
@@ -2203,6 +2358,7 @@ function buildClientPdfsAndEmailsTabHtml(p) {
           ${emails.map(em => {
             const sentOk = ['sent_gmail', 'sent_smtp', 'sent_resend'].includes(em.delivery_status);
             const statusText = sentOk ? 'Sent to Inbox' : em.delivery_status === 'failed' ? 'Delivery Failed' : 'Saved to Profile';
+            const hasRichHtml = Boolean(em.body_html && (em.body_html.includes('<table') || em.body_html.includes('<!DOCTYPE')));
             return `
             <details class="py-3 group">
               <summary class="cursor-pointer flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -2212,7 +2368,20 @@ function buildClientPdfsAndEmailsTabHtml(p) {
                   <span class="px-2 py-0.5 rounded-full ${sentOk ? 'bg-emerald-100 text-emerald-900' : em.delivery_status === 'failed' ? 'bg-rose-100 text-rose-900' : 'bg-slate-100 text-slate-700'} font-semibold">${statusText}</span>
                 </div>
               </summary>
-              <pre class="mt-3 whitespace-pre-wrap font-sans text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3.5 leading-relaxed">${escapeHtml(em.body_text)}</pre>
+              ${hasRichHtml ? `
+                <div class="mt-3 rounded-lg overflow-hidden border border-slate-300 bg-[#eae6df] shadow-sm">
+                  <iframe
+                    sandbox="allow-same-origin allow-popups"
+                    loading="lazy"
+                    title="${escapeHtml(em.subject)}"
+                    class="w-full block border-0 bg-[#eae6df]"
+                    style="height: 560px;"
+                    srcdoc="${escapeSrcdocHtml(em.body_html)}"
+                  ></iframe>
+                </div>
+              ` : `
+                <pre class="mt-3 whitespace-pre-wrap font-sans text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3.5 leading-relaxed">${escapeHtml(em.body_text)}</pre>
+              `}
             </details>
           `;}).join('') || '<p class="text-sm text-slate-500">No notifications recorded yet.</p>'}
         </div>

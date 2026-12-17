@@ -502,6 +502,92 @@ function renderHomeView() {
       </div>
     </section>
 
+    <!-- STORYBOARD ACT 6: TRANSPARENT ZAR ADVISORY PLANS & SECURE YOCO CHECKOUT -->
+    <section id="homePlansSection" data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-8 space-y-5" style="border-top: 3px solid #002855;">
+      <img src="${REAL_WITS_PHOTOS.jacarandas}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="" aria-hidden="true" class="photo-bg-media" />
+      <div class="photo-bg-wash" aria-hidden="true"></div>
+
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-slate-300/70 pb-3.5">
+        <div class="space-y-1">
+          <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text">Advisory Plans &amp; Secure Online Checkout</h2>
+          <p class="text-xs sm:text-sm text-slate-700">Once-off fixed South African Rand (ZAR) pricing via Yoco (Visa, Mastercard &amp; Instant EFT), with hardship waivers available.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" aria-label="Supported South African payment methods">
+          <span class="inline-flex items-center px-2.5 py-1 rounded bg-[#002855] text-white font-corporate-mono text-[11px] font-bold tracking-wide">YOCO</span>
+          <span class="inline-flex items-center px-2.5 py-1 rounded bg-[#faf8f4] border border-slate-300 text-[#1a1f71] font-bold text-[11px] tracking-wider">VISA</span>
+          <span class="inline-flex items-center px-2.5 py-1 rounded bg-[#faf8f4] border border-slate-300 text-slate-800 font-semibold text-[11px]">Mastercard</span>
+          <span class="inline-flex items-center px-2.5 py-1 rounded bg-emerald-50/90 border border-emerald-200 text-emerald-900 font-semibold text-[11px]">Instant EFT (ZA)</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+        ${[
+          {
+            id: 'tier1',
+            name: 'Basic Check & Forms List',
+            price: 250,
+            sla: '12-hour reply',
+            recommended: false,
+            features: [
+              'Faculty specialist checks your marks & codes',
+              'Exact list of forms and proof you need',
+              'Wits Health Form & 47-49% pass check',
+              'Case Summary PDF & upload checklist',
+            ],
+          },
+          {
+            id: 'tier2',
+            name: 'Full Appeal Letter & PDF Pack',
+            price: 450,
+            sla: '8-12 hour reply',
+            recommended: true,
+            features: [
+              'Everything in Basic + 1-on-1 agent Q&A',
+              'Custom Appeal Letter written for you',
+              'Complete compiled PDF pack with annexure list',
+              'Step-by-step Self-Service upload guide',
+            ],
+          },
+          {
+            id: 'tier3',
+            name: 'Priority + WRC-2 Hearing Prep',
+            price: 650,
+            sla: '4-8 hour priority',
+            recommended: false,
+            features: [
+              'Everything in Full Pack with fast priority reply',
+              'N+2 (MRNL) 2027 Proof of Funding check',
+              '3-minute WRC-2 hearing speech & Q&A prep',
+              'Fellow-student hearing guide & Final PDF Pack',
+            ],
+          },
+        ].map((pl, idx) => `
+          <div data-tilt-card style="--cascade-delay: ${idx * 65}ms;" class="cascade-item interactive-card card-3d rounded-md p-5 sm:p-6 flex flex-col justify-between ${pl.recommended ? 'border-2 border-[#002855] border-t-[3px] border-t-[#8a6928]' : ''}">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-corporate-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200/75 text-slate-800">${escapeHtml(pl.sla)}</span>
+                ${pl.recommended ? `<span class="font-corporate-mono text-[10.5px] font-bold uppercase text-[#8a6928]">Most Popular</span>` : ''}
+              </div>
+              <h3 class="font-corporate-serif text-lg font-semibold wits-navy-text leading-snug">${escapeHtml(pl.name)}</h3>
+              <div class="flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold wits-navy-text tabular-nums">R ${pl.price}</span>
+                <span class="text-xs font-medium text-slate-500">once-off ZAR</span>
+              </div>
+              <ul class="space-y-2 text-sm text-slate-700 pt-2 border-t border-slate-200/80">
+                ${pl.features.map(f => `<li class="flex items-start gap-2"><span class="font-bold wits-navy-text">&bull;</span><span>${escapeHtml(f)}</span></li>`).join('')}
+              </ul>
+            </div>
+            <div class="pt-5">
+              <button type="button" onclick="startAppealWithPlan('${pl.id}')" class="w-full ${pl.recommended ? 'btn-corp-primary' : 'btn-corp-secondary'} py-2.5 px-4 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center gap-1.5">
+                <span>Choose R ${pl.price} Plan</span>
+                <span>&rarr;</span>
+              </button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+
     <!-- FINAL BLUE CALLOUT BANNER WITH GREAT HALL PHOTOGRAPH -->
     <section data-reveal class="photo-banner-dark px-5 sm:px-8 py-6 sm:py-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
       <img

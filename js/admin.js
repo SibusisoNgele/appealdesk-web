@@ -36,6 +36,18 @@ function esc(val) {
     .replace(/'/g, '&#39;');
 }
 
+function escSrcdoc(rawHtml) {
+  let localized = String(rawHtml || '');
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    localized = localized.replace(/https:\/\/appealdesk\.co\.za\/assets\/images\//g, `${window.location.origin}/assets/images/`);
+  }
+  return localized
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function showAdminToast(msg, tone = 'navy') {
   const host = document.getElementById('adminToastContainer');
   if (!host) return;
@@ -267,12 +279,13 @@ async function handleAdminSaveYocoSettings(ev) {
   const secretKey = (document.getElementById('inpYocoSecretKey')?.value || '').trim();
   const publicKey = (document.getElementById('inpYocoPublicKey')?.value || '').trim();
   const webhookSecret = (document.getElementById('inpYocoWebhookSecret')?.value || '').trim();
+  const paymentLink = (document.getElementById('inpYocoPaymentLink')?.value || '').trim();
   adminState.busy = true;
   renderAdminApp();
   try {
     const res = await adminApi('/api/admin/settings/yoco', {
       method: 'POST',
-      body: JSON.stringify({ secretKey, publicKey, webhookSecret, autoRegisterWebhook: true }),
+      body: JSON.stringify({ secretKey, publicKey, webhookSecret, paymentLink, autoRegisterWebhook: true }),
     });
     if (res.config) {
       adminState.config = res.config;
@@ -398,7 +411,7 @@ function buildAdminYocoSettingsHtml(cfg) {
             </span>
           </div>
           <p class="text-xs text-slate-600">
-            In <a href="https://portal.yoco.com" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#0d4785] underline">Yoco Business Portal</a>, open <strong>Selling Online &rarr; Payment Gateway &rarr; API Keys</strong>, copy your <strong>Live Secret Key</strong> (<code class="font-corporate-mono">sk_live_...</code>) or <strong>Test Secret Key</strong> (<code class="font-corporate-mono">sk_test_...</code>), and save below. Keys persist immediately in your database without redeploying.
+            In <a href="https://portal.yoco.com" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#0d4785] underline">Yoco Business Portal</a>, open <strong>Sales &rarr; Online &rarr; Checkout API</strong> (or <strong>Payment Gateway</strong>), copy your <strong>Live Secret Key</strong> (<code class="font-corporate-mono">yoco_live_...</code> / <code class="font-corporate-mono">sk_live_...</code>) or <strong>Test Key</strong>, and save below. Keys persist immediately in your database without redeploying.
           </p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -411,17 +424,29 @@ function buildAdminYocoSettingsHtml(cfg) {
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpYocoSecretKey">
-            Yoco Secret Key * <span class="font-normal text-slate-500">(sk_live_... or sk_test_...)</span>
+            Yoco Secret Key <span class="font-normal text-slate-500">(yoco_live_... / sk_live_...)</span>
           </label>
           <input
             id="inpYocoSecretKey"
             type="${secretType}"
-            ${isConfigured ? '' : 'required'}
             autocomplete="off"
-            placeholder="${isConfigured ? `Saved (${esc(cfg.yocoSecretMasked)}) - paste new key to replace` : 'sk_live_...'}"
+            placeholder="${cfg.yocoApiConfigured ? `Saved (${esc(cfg.yocoSecretMasked)}) - paste new key` : 'yoco_live_... or sk_live_...'}"
+            class="corp-input w-full px-3 py-2 text-xs sm:text-sm font-corporate-mono rounded"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1" for="inpYocoPaymentLink">
+            Yoco Payment Link <span class="font-normal text-slate-500">(optional fallback)</span>
+          </label>
+          <input
+            id="inpYocoPaymentLink"
+            type="url"
+            autocomplete="off"
+            value="${esc(cfg.yocoPaymentLink || '')}"
+            placeholder="https://pay.yoco.com/your-business"
             class="corp-input w-full px-3 py-2 text-xs sm:text-sm font-corporate-mono rounded"
           />
         </div>
@@ -1019,16 +1044,32 @@ function buildAdminClientProfileHtml(p) {
               <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="mail"></i></span>
               <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Email Outbox Log (${emails.length})</h2>
             </div>
-            <div class="divide-y divide-slate-200 max-h-96 overflow-y-auto pr-1">
-              ${emails.map(em => `
+            <div class="divide-y divide-slate-200 max-h-[620px] overflow-y-auto pr-1">
+              ${emails.map(em => {
+                const sentOk = ['sent_gmail', 'sent_smtp', 'sent_resend'].includes(em.delivery_status);
+                const hasRichHtml = Boolean(em.body_html && (em.body_html.includes('<table') || em.body_html.includes('<!DOCTYPE')));
+                return `
                 <details class="py-2.5">
                   <summary class="cursor-pointer text-xs font-semibold wits-navy-text flex items-center justify-between gap-2">
                     <span class="truncate">${esc(em.subject)}</span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] shrink-0 ${em.delivery_status === 'sent_gmail' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(em.delivery_status)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] shrink-0 ${sentOk ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(em.delivery_status)}</span>
                   </summary>
-                  <pre class="mt-2 whitespace-pre-wrap font-sans text-[11.5px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 leading-relaxed">${esc(em.body_text)}</pre>
+                  ${hasRichHtml ? `
+                    <div class="mt-2 rounded-lg overflow-hidden border border-slate-300 bg-[#eae6df]">
+                      <iframe
+                        sandbox="allow-same-origin allow-popups"
+                        loading="lazy"
+                        title="${esc(em.subject)}"
+                        class="w-full block border-0 bg-[#eae6df]"
+                        style="height: 480px;"
+                        srcdoc="${escSrcdoc(em.body_html)}"
+                      ></iframe>
+                    </div>
+                  ` : `
+                    <pre class="mt-2 whitespace-pre-wrap font-sans text-[11.5px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 leading-relaxed">${esc(em.body_text)}</pre>
+                  `}
                 </details>
-              `).join('') || '<p class="text-xs text-slate-500">No emails logged yet.</p>'}
+              `;}).join('') || '<p class="text-xs text-slate-500">No emails logged yet.</p>'}
             </div>
           </section>
         </div>

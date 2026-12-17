@@ -257,6 +257,23 @@ function startIntakeWithCode(_code) {
 }
 
 function startIntakeForFaculty(_facKey) {
+  if (_facKey && typeof portalState !== 'undefined' && portalState.authDraft) {
+    portalState.authDraft.faculty = _facKey;
+  }
+  switchMode('student');
+}
+
+function startAppealWithPlan(tierId) {
+  if (typeof portalState !== 'undefined') {
+    portalState.selectedTier = tierId || 'tier2';
+    if (portalState.authenticated && portalState.profile) {
+      if (typeof selectPortalPlan === 'function') selectPortalPlan(portalState.selectedTier);
+      if (typeof openClientPortalTab === 'function') {
+        openClientPortalTab('plan');
+        return;
+      }
+    }
+  }
   switchMode('student');
 }
 
@@ -438,26 +455,17 @@ function updatePaymentMethod(method) {
 }
 
 function processStudentPayment() {
-  const c = getActiveCase();
-  const bill = calculateBilling(c);
-  if (bill.net === 0) {
-    c.helpDesk.paymentStatus = 'Waiver Applied';
-    c.helpDesk.paymentRef = 'WAIVER-' + (c.helpDesk.voucherCode || 'CARE');
-  } else {
-    c.helpDesk.paymentStatus = 'Paid';
-    c.helpDesk.paymentRef = 'ZAPAY-' + Math.floor(100000 + Math.random() * 899999);
+  if (typeof portalState !== 'undefined') {
+    if (portalState.authenticated && typeof handleStartYocoCheckout === 'function') {
+      openClientPortalTab('plan');
+      handleStartYocoCheckout();
+      return;
+    }
+    switchMode('student');
+    showToast('Please sign in or create an account to complete secure Yoco checkout.', 'navy');
+    return;
   }
-  if (c.helpDesk.stage <= 3) {
-    c.helpDesk.stage = 4;
-  }
-  c.helpDesk.messages.push({
-    sender: 'Billing Office',
-    time: new Date().toLocaleString('en-ZA'),
-    text: `Fee cleared (${c.helpDesk.paymentStatus}, R ${bill.net}.00, Ref: ${c.helpDesk.paymentRef}). Matter advanced to Stage 4 (${c.helpDesk.assignedDesk} audit).`
-  });
-  persistState();
-  renderAll();
-  showToast(`Fee settled (${c.helpDesk.paymentRef}). Matter advanced to Stage 4.`, 'emerald');
+  showToast('Payment gateway requires server connection.', 'amber');
 }
 
 function downloadInvoiceReceiptTxt() {

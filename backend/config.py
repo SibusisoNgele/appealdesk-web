@@ -126,6 +126,20 @@ def get_base_url(request_origin: str = "") -> str:
     return env("APP_BASE_URL", "http://localhost:8000").rstrip("/")
 
 
+def get_public_https_url() -> str:
+    """Return a valid public HTTPS base URL required by Yoco Live Checkout return URLs."""
+    for key in ("PUBLIC_SITE_URL", "APP_PROD_URL", "APP_BASE_URL"):
+        val = env(key, "").rstrip("/")
+        if val.startswith("https://") and "localhost" not in val.lower() and "127.0.0.1" not in val:
+            return val
+    vercel_url = env("VERCEL_PROJECT_PRODUCTION_URL", "") or env("VERCEL_URL", "")
+    if vercel_url:
+        clean_v = vercel_url.replace("https://", "").replace("http://", "").rstrip("/")
+        if clean_v:
+            return f"https://{clean_v}"
+    return "https://appealdesk.co.za"
+
+
 def _normalize_postgres_url(raw_url: str) -> str:
     """Normalize cloud Postgres URIs (Vercel Postgres, Neon, Supabase) for psycopg2 compatibility."""
     url = (raw_url or "").strip()
@@ -250,24 +264,38 @@ def _mask_key(val: str, prefix_len: int = 8, suffix_len: int = 4) -> str:
     return f"{clean[:prefix_len]}••••{clean[-suffix_len:]}"
 
 
+def _normalize_yoco_payment_link(raw_link: str) -> str:
+    clean = (raw_link or "").strip()
+    if not clean:
+        return ""
+    if not clean.startswith(("http://", "https://")):
+        clean = "https://" + clean.lstrip("/")
+    return clean.split("?", 1)[0].rstrip("/")
+
+
 def get_yoco_config() -> dict:
     db_cfg = _load_db_settings()
     secret = (db_cfg.get("yoco_secret_key") or env("YOCO_SECRET_KEY", "")).strip()
     public = (db_cfg.get("yoco_public_key") or env("YOCO_PUBLIC_KEY", "")).strip()
     webhook_secret = (db_cfg.get("yoco_webhook_secret") or env("YOCO_WEBHOOK_SECRET", "")).strip()
-    source = "admin_db" if db_cfg.get("yoco_secret_key") else ("env" if secret else "none")
-    is_live = secret.startswith("sk_live_")
-    is_test = (not secret) or secret.startswith("sk_test_") or (not is_live)
+    payment_link = _normalize_yoco_payment_link(db_cfg.get("yoco_payment_link") or env("YOCO_PAYMENT_LINK", ""))
+    source = "admin_db" if (db_cfg.get("yoco_secret_key") or db_cfg.get("yoco_payment_link")) else ("env" if (secret or payment_link) else "none")
+    is_live = secret.startswith(("sk_live_", "yoco_live_", "sklive_")) or (not secret and bool(payment_link))
+    is_test = (not is_live) and (not secret or secret.startswith(("sk_test_", "yoco_test_", "sktest_")))
+    prefix_len = 10 if secret.startswith("yoco_") else 8
     return {
         "secret_key": secret,
         "public_key": public,
         "webhook_secret": webhook_secret,
-        "configured": bool(secret),
+        "payment_link": payment_link,
+        "api_configured": bool(secret),
+        "payment_link_configured": bool(payment_link),
+        "configured": bool(secret or payment_link),
         "webhook_configured": bool(webhook_secret),
         "is_live_mode": is_live,
         "is_test_mode": is_test,
         "source": source,
-        "secret_key_masked": _mask_key(secret),
+        "secret_key_masked": _mask_key(secret, prefix_len, 4),
         "webhook_secret_masked": _mask_key(webhook_secret, 6, 4),
     }
 
@@ -311,6 +339,8 @@ def get_admin_diagnostics() -> dict:
         "emailVerificationRequired": (otp_mode == "true") or (otp_mode == "auto" and mail["configured"]),
         "googleConfigured": bool(google_id),
         "yocoConfigured": yoco["configured"],
+        "yocoApiConfigured": yoco["api_configured"],
+        "yocoPaymentLink": yoco["payment_link"],
         "yocoLiveMode": yoco["is_live_mode"],
         "yocoTestMode": yoco["is_test_mode"],
         "yocoPublicKey": yoco["public_key"],

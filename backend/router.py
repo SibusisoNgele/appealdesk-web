@@ -46,6 +46,7 @@ from backend.config import (
 )
 from backend.db import DBConnection, ensure_initialized, is_postgres, set_site_settings, utc_now_iso
 from backend.mailer import (
+    send_admin_test_email,
     send_agent_contact_email,
     send_case_understanding_email,
     send_email,
@@ -220,11 +221,13 @@ def _serialize_case_bundle(db: DBConnection, user: dict, case_row: dict, include
     uploaded_cats = {str(f.get("category") or "client_upload") for f in files}
     diag = build_case_diagnostic(user.get("full_name") or "Student", app, uploaded_categories=uploaded_cats)
     emails = db.fetchall(
-        "SELECT id, to_email, subject, template_key, body_text, attachment_name, delivery_status, error_message, created_at FROM email_logs WHERE user_id = ? OR case_id = ? ORDER BY id DESC LIMIT 25",
+        "SELECT id, to_email, subject, template_key, body_html, body_text, attachment_name, delivery_status, error_message, created_at FROM email_logs WHERE user_id = ? OR case_id = ? ORDER BY id DESC LIMIT 25",
         (user["id"], case_row["id"]),
     )
 
     is_paid = case_row.get("payment_status") in ("Paid", "Waiver Applied")
+    can_download_full_pack = bool(is_paid and (case_row.get("plan_tier") != "tier1" or case_row.get("stage") == "final_ready"))
+    expose_drafts = bool(include_admin_emails or can_download_full_pack)
     return {
         "user": {
             "id": user["id"],
@@ -259,13 +262,14 @@ def _serialize_case_bundle(db: DBConnection, user: dict, case_row: dict, include
             "net_amount_zar": int(case_row.get("net_amount_zar") or 0),
             "payment_status": case_row.get("payment_status") or "Unpaid",
             "is_paid": is_paid,
+            "can_download_full_pack": can_download_full_pack,
             "yoco_checkout_id": case_row.get("yoco_checkout_id") or "",
             "payment_ref": case_row.get("payment_ref") or "",
             "paid_at": case_row.get("paid_at") or "",
             "agent_forms": forms,
             "agent_questions": questions,
-            "appeal_letter_text": case_row.get("appeal_letter_text") or "",
-            "compiled_instructions_text": case_row.get("compiled_instructions_text") or "",
+            "appeal_letter_text": (case_row.get("appeal_letter_text") or "") if expose_drafts else "",
+            "compiled_instructions_text": (case_row.get("compiled_instructions_text") or "") if expose_drafts else "",
             "final_ready_at": case_row.get("final_ready_at") or "",
             "created_at": case_row.get("created_at") or "",
             "updated_at": case_row.get("updated_at") or "",
@@ -1062,22 +1066,70 @@ def handle_api_request(handler, method: str) -> None:
 
                 if method == "POST" and path == "/api/client/checkout/confirm":
                     body = _read_json_body(handler)
-                    is_return = bool(body.get("fromYocoSuccess"))
                     checkout_id = (case_row.get("yoco_checkout_id") or "").strip()
-                    if not is_return or not checkout_id:
-                        return _send_json(handler, 403, {"ok": False, "error": "Payments are confirmed automatically upon completing Yoco checkout."})
-                    if case_row.get("payment_status") not in ("Paid", "Waiver Applied"):
-                        chk = fetch_yoco_checkout_status(checkout_id)
-                        if not chk.get("completed"):
+                    manual_ref = (body.get("paymentRef") or "").strip()
+
+                    if case_row.get("payment_status") in ("Paid", "Waiver Applied"):
+                        return _send_json(
+                            handler,
+                            200,
+                            {
+                                "ok": True,
+                                "message": "Your payment is confirmed and your Faculty Specialist Agent is connected.",
+                                "profile": _serialize_case_bundle(db, user, case_row),
+                            },
+                        )
+
+                    if not checkout_id:
+                        return _send_json(
+                            handler,
+                            400,
+                            {"ok": False, "error": "No Yoco checkout session found yet. Click Pay via Yoco to open checkout."},
+                        )
+
+                    if checkout_id.startswith("YOCOLINK-"):
+                        if manual_ref:
+                            now = utc_now_iso()
+                            db.execute(
+                                "UPDATE cases SET payment_ref = ?, status_note = ?, updated_at = ? WHERE id = ?",
+                                (manual_ref, f"Submitted Yoco Payment Link reference ({manual_ref}). Specialist desk verifying settlement.", now, case_row["id"]),
+                            )
+                            db.execute(
+                                "INSERT INTO case_messages (case_id, sender_role, sender_name, body, created_at) VALUES (?, 'client', ?, ?, ?)",
+                                (case_row["id"], user["full_name"], f"Completed Yoco Payment Page payment. Reference: {manual_ref}", now),
+                            )
+                            case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                             return _send_json(
                                 handler,
-                                402,
+                                200,
                                 {
-                                    "ok": False,
-                                    "error": "Yoco payment is not marked completed yet. Please finish payment on Yoco or refresh your profile in a moment.",
+                                    "ok": True,
+                                    "pendingVerification": True,
+                                    "message": f"Payment reference ({manual_ref}) logged! Our billing desk will confirm and unlock your specialist workspace shortly.",
+                                    "profile": _serialize_case_bundle(db, user, case_row),
                                 },
                             )
-                        _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
+                        return _send_json(
+                            handler,
+                            402,
+                            {
+                                "ok": False,
+                                "isPaymentLink": True,
+                                "error": "Enter your Yoco receipt reference (or upload your Yoco proof of payment) so our desk can confirm settlement.",
+                            },
+                        )
+
+                    chk = fetch_yoco_checkout_status(checkout_id)
+                    if not chk.get("completed"):
+                        return _send_json(
+                            handler,
+                            402,
+                            {
+                                "ok": False,
+                                "error": "Yoco has not marked this checkout completed yet. Please finish payment on Yoco and click 'Verify My Payment' again.",
+                            },
+                        )
+                    _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
                     case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                     return _send_json(
                         handler,
@@ -1236,6 +1288,37 @@ def handle_api_request(handler, method: str) -> None:
                     doc_type = m_pdf.group(1)
                     if doc_type not in ("case-summary", "appeal-letter", "compiled-pack", "receipt"):
                         return _send_json(handler, 404, {"ok": False, "error": "Unknown PDF document type."})
+
+                    # Auto-sync pending Yoco checkout before evaluating paygate
+                    if case_row.get("payment_status") == "Pending Yoco" and case_row.get("yoco_checkout_id"):
+                        chk = fetch_yoco_checkout_status(case_row["yoco_checkout_id"])
+                        if chk.get("completed"):
+                            _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
+                            case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
+
+                    is_paid = case_row.get("payment_status") in ("Paid", "Waiver Applied")
+                    if not is_paid:
+                        return _send_json(
+                            handler,
+                            402,
+                            {
+                                "ok": False,
+                                "requiresPayment": True,
+                                "error": "Payment required: Please choose your advisory plan and complete Yoco payment (or apply an eligible hardship waiver) to unlock your Case PDFs.",
+                            },
+                        )
+
+                    if doc_type in ("appeal-letter", "compiled-pack") and case_row.get("plan_tier") == "tier1" and case_row.get("stage") != "final_ready":
+                        return _send_json(
+                            handler,
+                            402,
+                            {
+                                "ok": False,
+                                "requiresUpgrade": True,
+                                "error": "The tailored Appeal Letter & Final Compiled Pack PDFs require the Full Appeal Letter & PDF Pack (R 450) or Priority Plan (R 650).",
+                            },
+                        )
+
                     app = _safe_json(case_row.get("application_json"), {})
                     forms = _safe_json(case_row.get("agent_forms_json"), [])
                     questions = _safe_json(case_row.get("agent_questions_json"), [])
@@ -1290,10 +1373,11 @@ def handle_api_request(handler, method: str) -> None:
                                 "yoco_secret_key": "",
                                 "yoco_public_key": "",
                                 "yoco_webhook_secret": "",
+                                "yoco_payment_link": "",
                             },
                         )
                         db.commit()
-                        sync_local_dotenv({"YOCO_SECRET_KEY": "", "YOCO_PUBLIC_KEY": "", "YOCO_WEBHOOK_SECRET": ""})
+                        sync_local_dotenv({"YOCO_SECRET_KEY": "", "YOCO_PUBLIC_KEY": "", "YOCO_WEBHOOK_SECRET": "", "YOCO_PAYMENT_LINK": ""})
                         invalidate_db_settings_cache()
                         return _send_json(
                             handler,
@@ -1309,21 +1393,32 @@ def handle_api_request(handler, method: str) -> None:
                     raw_secret = (body.get("secretKey") or "").strip()
                     raw_public = (body.get("publicKey") if "publicKey" in body else current_yoco["public_key"]) or ""
                     raw_wh = (body.get("webhookSecret") or "").strip()
+                    raw_link = (body.get("paymentLink") if "paymentLink" in body else current_yoco["payment_link"]) or ""
 
                     secret_to_save = raw_secret or current_yoco["secret_key"]
                     public_to_save = raw_public.strip()
                     wh_to_save = raw_wh or current_yoco["webhook_secret"]
+                    link_to_save = raw_link.strip()
+                    if link_to_save and not link_to_save.startswith(("http://", "https://")):
+                        link_to_save = "https://" + link_to_save.lstrip("/")
+                    link_to_save = link_to_save.split("?", 1)[0].rstrip("/")
 
-                    if not secret_to_save:
+                    if not secret_to_save and not link_to_save:
                         return _send_json(
                             handler,
                             400,
                             {
                                 "ok": False,
-                                "error": "Please enter your Yoco Secret Key (starts with sk_live_ or sk_test_).",
+                                "error": "Enter your Yoco Secret Key (yoco_live_... / sk_live_...) or your Yoco Payment Page Link (https://pay.yoco.com/...).",
                             },
                         )
-                    if public_to_save and not (public_to_save.startswith("pk_live_") or public_to_save.startswith("pk_test_")):
+                    if link_to_save and not link_to_save.startswith("https://"):
+                        return _send_json(
+                            handler,
+                            400,
+                            {"ok": False, "error": "Yoco Payment Link must be an https:// URL (e.g. https://pay.yoco.com/your-business)."},
+                        )
+                    if public_to_save and not public_to_save.startswith(("pk_live_", "pk_test_", "yoco_pub_")):
                         return _send_json(
                             handler,
                             400,
@@ -1336,20 +1431,23 @@ def handle_api_request(handler, method: str) -> None:
                             {"ok": False, "error": "Yoco Webhook Secret must start with 'whsec_' (or leave blank to auto-register on HTTPS)."},
                         )
 
-                    try:
-                        verify_res = verify_yoco_secret_key(secret_to_save)
-                    except ValueError as exc:
-                        return _send_json(handler, 400, {"ok": False, "error": str(exc)})
-                    except RuntimeError as exc:
-                        return _send_json(handler, 502, {"ok": False, "error": str(exc)})
+                    verify_res = {"mode": "live"}
+                    if secret_to_save:
+                        try:
+                            verify_res = verify_yoco_secret_key(secret_to_save)
+                        except ValueError as exc:
+                            return _send_json(handler, 400, {"ok": False, "error": str(exc)})
+                        except RuntimeError as exc:
+                            return _send_json(handler, 502, {"ok": False, "error": str(exc)})
 
                     # If secret key mode changed (e.g. test -> live) and no explicit webhookSecret was entered, re-register webhook cleanly
-                    mode_changed = bool(raw_secret and current_yoco["secret_key"] and (raw_secret[:8] != current_yoco["secret_key"][:8]))
+                    new_is_live = secret_to_save.startswith(("yoco_live_", "sk_live_", "sklive_")) if secret_to_save else True
+                    mode_changed = bool(raw_secret and current_yoco["secret_key"] and (new_is_live != current_yoco["is_live_mode"]))
                     if mode_changed and not raw_wh:
                         wh_to_save = ""
 
                     webhook_note = ""
-                    if origin.startswith("https://") and not wh_to_save and bool(body.get("autoRegisterWebhook", True)):
+                    if secret_to_save and origin.startswith("https://") and not wh_to_save and bool(body.get("autoRegisterWebhook", True)):
                         wh_reg = register_yoco_webhook(secret_to_save, f"{origin}/api/webhooks/yoco")
                         if wh_reg.get("ok") and wh_reg.get("secret"):
                             wh_to_save = wh_reg["secret"]
@@ -1361,6 +1459,7 @@ def handle_api_request(handler, method: str) -> None:
                             "yoco_secret_key": secret_to_save,
                             "yoco_public_key": public_to_save,
                             "yoco_webhook_secret": wh_to_save,
+                            "yoco_payment_link": link_to_save,
                         },
                     )
                     db.commit()
@@ -1369,17 +1468,23 @@ def handle_api_request(handler, method: str) -> None:
                             "YOCO_SECRET_KEY": secret_to_save,
                             "YOCO_PUBLIC_KEY": public_to_save,
                             "YOCO_WEBHOOK_SECRET": wh_to_save,
+                            "YOCO_PAYMENT_LINK": link_to_save,
                         }
                     )
                     invalidate_db_settings_cache()
                     mode_label = "LIVE" if verify_res.get("mode") == "live" else "TEST / SANDBOX"
+                    msg = (
+                        f"Yoco {mode_label} Checkout activated!{webhook_note}"
+                        if secret_to_save
+                        else f"Yoco Payment Page Link ({link_to_save}) activated for online checkout!"
+                    )
                     return _send_json(
                         handler,
                         200,
                         {
                             "ok": True,
                             "mode": verify_res.get("mode"),
-                            "message": f"Yoco {mode_label} key verified with Yoco and activated for online card & Instant EFT checkout!{webhook_note}",
+                            "message": msg,
                             "config": get_admin_diagnostics(),
                         },
                     )
@@ -1460,22 +1565,15 @@ def handle_api_request(handler, method: str) -> None:
                     cfg = get_mail_config()
                     if not cfg["configured"]:
                         return _send_json(handler, 503, {"ok": False, "error": "Outbound email is not configured in environment variables yet."})
-                    res = send_email(
+                    res = send_admin_test_email(
                         db=db,
                         to_email=to_email,
-                        subject="Live Email Verification - Academic Appeal Desk",
-                        template_key="admin_smtp_test",
-                        body_html=(
-                            "<!DOCTYPE html><html><body style='font-family:sans-serif;color:#1e293b;padding:20px;'>"
-                            "<h2 style='color:#002855;'>xneelo Outbound Email Verified</h2>"
-                            f"<p>Your Academic Appeal Desk server successfully delivered this live test message via <strong>{cfg['host']}:{cfg['port']}</strong> from <strong>{cfg['from_email']}</strong>.</p>"
-                            "</body></html>"
-                        ),
-                        body_text=(
-                            f"xneelo Outbound Email Verified\n\n"
-                            f"Your Academic Appeal Desk server delivered this live test email via {cfg['host']}:{cfg['port']} from {cfg['from_email']}."
-                        ),
+                        host=cfg["host"],
+                        port=int(cfg["port"]),
+                        from_email=cfg["from_email"],
+                        provider=cfg["provider"],
                         user_id=admin["id"],
+                        base_url=origin,
                     )
                     if not res.get("sent_ok"):
                         return _send_json(
