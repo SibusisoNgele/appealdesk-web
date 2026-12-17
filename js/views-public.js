@@ -111,22 +111,22 @@ function getDaysUntilCutoffLabel(isoStr) {
   return getCutoffCountdownMeta(isoStr).shortLabel;
 }
 
-function buildCountdownBadgeHtml(isoStr, mode = 'short') {
+function buildCountdownBadgeHtml(isoStr, mode = 'short', onDark = false) {
   const m = getCutoffCountdownMeta(isoStr);
   const text = mode === 'full' ? m.fullLabel : m.shortLabel;
+  const surfaceCls = onDark ? 'countdown-badge countdown-badge-on-dark' : 'countdown-badge';
   return `
-    <span class="countdown-badge ${m.badgeClass}" data-countdown-iso="${escapeHtml(isoStr)}" data-countdown-mode="${escapeHtml(mode)}">
-      <span class="urgency-dot ${m.dotClass}" data-countdown-dot></span>
+    <span class="${surfaceCls}" data-countdown-iso="${escapeHtml(isoStr)}" data-countdown-mode="${escapeHtml(mode)}" data-countdown-dark="${onDark ? '1' : '0'}">
       <span data-countdown-text>${escapeHtml(text)}</span>
     </span>
   `;
 }
 
-function buildCountdownMeterHtml(isoStr) {
+function buildCountdownMeterHtml(isoStr, onDark = false) {
   const m = getCutoffCountdownMeta(isoStr);
   return `
-    <div class="countdown-meter-track" aria-hidden="true">
-      <div class="countdown-meter-fill ${m.meterClass}" data-countdown-meter-iso="${escapeHtml(isoStr)}" style="width: ${m.pctFill}%;"></div>
+    <div class="countdown-meter-track ${onDark ? 'countdown-meter-track-dark' : ''}" aria-hidden="true">
+      <div class="countdown-meter-fill ${onDark ? 'countdown-meter-fill-gold' : ''}" data-countdown-meter-iso="${escapeHtml(isoStr)}" data-countdown-meter-dark="${onDark ? '1' : '0'}" style="width: ${m.pctFill}%;"></div>
     </div>
   `;
 }
@@ -137,11 +137,10 @@ function refreshLiveCountdownNodes() {
   document.querySelectorAll('[data-countdown-iso]').forEach(el => {
     const iso = el.getAttribute('data-countdown-iso');
     const mode = el.getAttribute('data-countdown-mode') || 'short';
+    const onDark = el.getAttribute('data-countdown-dark') === '1';
     if (!iso) return;
     const m = getCutoffCountdownMeta(iso);
-    el.className = `countdown-badge ${m.badgeClass}`;
-    const dot = el.querySelector('[data-countdown-dot]');
-    if (dot) dot.className = `urgency-dot ${m.dotClass}`;
+    el.className = onDark ? 'countdown-badge countdown-badge-on-dark' : 'countdown-badge';
     const txt = el.querySelector('[data-countdown-text]');
     if (txt) txt.textContent = mode === 'full' ? m.fullLabel : m.shortLabel;
   });
@@ -150,24 +149,8 @@ function refreshLiveCountdownNodes() {
     const iso = bar.getAttribute('data-countdown-meter-iso');
     if (!iso) return;
     const m = getCutoffCountdownMeta(iso);
-    bar.className = `countdown-meter-fill ${m.meterClass}`;
     bar.style.width = `${m.pctFill}%`;
   });
-
-  // Update sticky top bar next upcoming Wits cutoff pill
-  const topPill = document.getElementById('topBarDeadlinePill');
-  const topText = document.getElementById('topBarDeadlineText');
-  if (topPill && topText && typeof VERIFIED_DEADLINES !== 'undefined') {
-    const nowMs = Date.now();
-    const nextItem = VERIFIED_DEADLINES.find(d => new Date(d.iso).getTime() > nowMs) || VERIFIED_DEADLINES[VERIFIED_DEADLINES.length - 1];
-    if (nextItem) {
-      const m = getCutoffCountdownMeta(nextItem.iso);
-      const topDot = topPill.querySelector('.urgency-dot');
-      if (topDot) topDot.className = `urgency-dot ${m.dotClass}`;
-      const cleanLabel = nextItem.label.replace(' (24:00)', '');
-      topText.textContent = `Next Cutoff: ${cleanLabel} · ${m.shortLabel}`;
-    }
-  }
 }
 
 function initLiveDeadlineCountdowns() {
@@ -186,43 +169,35 @@ function renderHomeView() {
   const checks = [
     {
       title: '47–49% Pass Rules',
-      icon: 'trending-up',
-      tone: 'canva-teal',
       desc: 'We check if your 47–49% mark qualifies for a condoned pass or a finalist special supp exam.'
     },
     {
       title: 'Wits Health Form',
-      icon: 'stethoscope',
-      tone: 'canva-coral',
       desc: 'Normal GP sick notes are rejected. We verify all 9 fields and your doctor or CCDU stamp.'
     },
     {
       title: 'Codes & 2027 Funding',
-      icon: 'wallet',
-      tone: 'canva-amber',
       desc: 'We cover lost DPs (FNQL), missed exams (FDEF), and N+2 Proof of Funding letters.'
     },
     {
       title: '3-Minute Hearing Prep',
-      icon: 'mic',
-      tone: 'canva-violet',
       desc: 'Practice your 3-minute speech and panel questions before your in-person WRC-2 hearing.'
     }
   ];
 
   const heroCutoffs = [
-    { key: 'HealthSciences', label: 'Health Sciences', icon: 'heart-pulse', tone: 'canva-coral', date: '02 Jan 2027', iso: '2027-01-02T23:59:59+02:00', urgent: true },
-    { key: 'EBE', label: 'Engineering (EBE)', icon: 'compass', tone: 'canva-sky', date: '03 Jan 2027', iso: '2027-01-03T23:59:59+02:00', urgent: false },
-    { key: 'Humanities', label: 'Humanities & Education', icon: 'palette', tone: 'canva-violet', date: '04 Jan 2027', iso: '2027-01-04T23:59:59+02:00', urgent: false },
-    { key: 'CLM', label: 'Commerce, Law & Mgmt', icon: 'scale', tone: 'canva-amber', date: '06 Jan 2027', iso: '2027-01-06T23:59:59+02:00', urgent: false },
-    { key: 'Science', label: 'Science', icon: 'flask-conical', tone: 'canva-teal', date: '06 Jan 2027', iso: '2027-01-06T23:59:59+02:00', urgent: false },
+    { key: 'HealthSciences', label: 'Health Sciences', date: '02 Jan 2027', iso: '2027-01-02T23:59:59+02:00' },
+    { key: 'EBE', label: 'Engineering (EBE)', date: '03 Jan 2027', iso: '2027-01-03T23:59:59+02:00' },
+    { key: 'Humanities', label: 'Humanities & Education', date: '04 Jan 2027', iso: '2027-01-04T23:59:59+02:00' },
+    { key: 'CLM', label: 'Commerce, Law & Mgmt', date: '06 Jan 2027', iso: '2027-01-06T23:59:59+02:00' },
+    { key: 'Science', label: 'Science', date: '06 Jan 2027', iso: '2027-01-06T23:59:59+02:00' },
   ];
 
   const allProgressionEntries = Object.entries(PROGRESSION_CODES).map(([code, meta]) => {
-    let nodeStyle = 'background:#002855;color:#ffffff;';
-    if (meta.waived) nodeStyle = 'background:#166534;color:#ffffff;';
-    else if (!meta.appealable) nodeStyle = 'background:#991b1b;color:#ffffff;';
-    return { code, meta, nodeStyle };
+    let badgeCls = 'bg-white/15 text-[#dfc182] border border-[#dfc182]/40';
+    if (meta.waived) badgeCls = 'bg-emerald-950/70 text-emerald-200 border border-emerald-400/35';
+    else if (!meta.appealable) badgeCls = 'bg-rose-950/70 text-rose-200 border border-rose-400/35';
+    return { code, meta, badgeCls };
   });
 
   const progressionEntries = state.showAllCodes ? allProgressionEntries : allProgressionEntries.slice(0, 5);
@@ -234,15 +209,15 @@ function renderHomeView() {
         <img
           src="${REAL_WITS_PHOTOS.greatHallMain}"
           onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallFallback}';"
-          alt="Students outside sandstone university columns"
+          alt="Students outside Wits Great Hall sandstone columns"
           class="hero-bg-photo"
         />
         <div class="hero-bg-scrim"></div>
 
-        <div class="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 sm:pt-12 pb-8 sm:pb-12">
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
+        <div class="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-9 sm:pt-14 pb-9 sm:pb-14">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-9 lg:gap-12 items-center">
             <div class="lg:col-span-7 space-y-4">
-              <h1 class="cascade-item font-corporate-serif text-[27px] sm:text-[40px] lg:text-[44px] font-semibold text-white leading-[1.15]" style="--cascade-delay: 0ms;">
+              <h1 class="cascade-item font-corporate-serif text-[28px] sm:text-[40px] lg:text-[45px] font-semibold text-white leading-[1.14]" style="--cascade-delay: 0ms;">
                 Excluded at Wits? Get Help With Your Appeal.
               </h1>
 
@@ -250,41 +225,35 @@ function renderHomeView() {
                 We check your marks, verify your documents, and compile your single appeal PDF before midnight.
               </p>
 
-              <div class="cascade-item flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1" style="--cascade-delay: 150ms;">
+              <div class="cascade-item flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1.5" style="--cascade-delay: 150ms;">
                 <button type="button" onclick="switchMode('student')" class="btn-arrow-slide hero-btn-primary-gold w-full sm:w-auto justify-center px-5 py-3 text-sm font-bold tap-target inline-flex items-center gap-2">
-                  <i data-lucide="rocket" class="w-4 h-4 text-[#008294]"></i>
                   <span>Start My Appeal</span>
                   <span class="arrow-glyph">&rarr;</span>
                 </button>
                 <div class="grid grid-cols-2 sm:flex items-center gap-2.5">
-                  <button type="button" onclick="switchMode('track')" class="hero-btn-track justify-center px-4 sm:px-5 py-3 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center gap-1.5">
-                    <i data-lucide="credit-card" class="w-4 h-4 text-cyan-300"></i>
+                  <button type="button" onclick="switchMode('track')" class="hero-btn-track justify-center px-4 sm:px-5 py-3 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center">
                     <span>Track &amp; Pay</span>
                   </button>
-                  <button type="button" onclick="openDocumentsCategory('all')" class="hero-btn-ghost justify-center px-4 py-3 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center gap-1.5">
-                    <i data-lucide="folder-heart" class="w-4 h-4 text-amber-300"></i>
+                  <button type="button" onclick="openDocumentsCategory('all')" class="hero-btn-ghost justify-center px-4 py-3 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center">
                     <span>Official PDFs</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- Interactive Live-Gliding Cutoff Schedule Card -->
+            <!-- Translucent Smoked-Navy Midnight Deadlines Panel (Connected to Great Hall Photo, Zero White Box, Zero Icons) -->
             <div class="lg:col-span-5 cascade-item" style="--cascade-delay: 190ms;">
               <div class="hero-glass-callout p-5 space-y-3">
-                <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                  <div class="flex items-center gap-2.5">
-                    <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="alarm-clock"></i></span>
-                    <h2 class="font-corporate-serif text-base sm:text-lg font-semibold wits-navy-text">Midnight Deadlines (24:00)</h2>
-                  </div>
-                  <button type="button" onclick="switchMode('deadlines')" class="btn-arrow-slide text-xs font-semibold wits-navy-text hover:underline">
+                <div class="flex items-center justify-between border-b border-white/15 pb-2.5">
+                  <h2 class="font-corporate-serif text-base sm:text-lg font-semibold text-white">Midnight Deadlines (24:00)</h2>
+                  <button type="button" onclick="switchMode('deadlines')" class="btn-arrow-slide text-xs font-semibold text-[#dfc182] hover:underline">
                     <span>All Dates</span> <span class="arrow-glyph">&rarr;</span>
                   </button>
                 </div>
 
                 <div
                   id="heroCutoffsGlideList"
-                  class="glide-list divide-y divide-slate-100 text-xs sm:text-[13px]"
+                  class="glide-list glide-list-dark divide-y divide-white/10 text-xs sm:text-[13.5px]"
                   data-glide-list
                   data-auto-glide="hero"
                 >
@@ -293,20 +262,14 @@ function renderHomeView() {
                     <div
                       onclick="startIntakeForFaculty('${fc.key}')"
                       title="Start ${escapeHtml(fc.label)} appeal"
-                      class="glide-row py-2.5 px-2.5 space-y-1.5 cursor-pointer"
+                      class="glide-row py-2.5 px-2.5 flex items-center justify-between gap-3 cursor-pointer"
                       data-glide-row
                     >
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <span class="canva-icon canva-icon-xs ${fc.tone}"><i data-lucide="${fc.icon}"></i></span>
-                          <span class="font-semibold text-slate-800 truncate">${escapeHtml(fc.label)}</span>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          ${buildCountdownBadgeHtml(fc.iso, 'short')}
-                          <span class="font-corporate-mono font-bold ${fc.urgent ? 'text-[#991b1b]' : 'wits-navy-text'} tabular-nums">${fc.date}</span>
-                        </div>
+                      <span class="font-medium text-slate-100 truncate">${escapeHtml(fc.label)}</span>
+                      <div class="flex items-center gap-2.5 shrink-0">
+                        ${buildCountdownBadgeHtml(fc.iso, 'short', true)}
+                        <span class="font-corporate-mono font-semibold text-white tabular-nums">${fc.date}</span>
                       </div>
-                      ${buildCountdownMeterHtml(fc.iso)}
                     </div>
                   `).join('')}
                 </div>
@@ -315,24 +278,20 @@ function renderHomeView() {
           </div>
         </div>
 
-        <!-- Simple Interactive Key Figures Strip with Canva Badges -->
+        <!-- 3-Part Documentary Storyboard Index Strip (No Icons, No Price Tags) -->
         <div class="hero-blue-stats-strip relative z-10">
-          <div class="max-w-[1440px] mx-auto px-2 sm:px-8 lg:px-12 grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-white/15 text-xs sm:text-sm">
-            <button type="button" onclick="switchMode('deadlines')" class="text-left px-3.5 sm:px-5 py-3 hover:bg-white/5 transition flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-dark-teal"><i data-lucide="sparkles"></i></span>
-              <span><span class="text-slate-300">Results:</span> <strong class="text-white tabular-nums">17–21 Dec 2026</strong></span>
+          <div class="max-w-[1440px] mx-auto px-3 sm:px-8 lg:px-12 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/15 text-xs sm:text-sm">
+            <a href="#storyChapterCodes" class="text-left px-3.5 sm:px-5 py-3.5 hover:bg-white/5 transition block">
+              <span class="text-[#dfc182] font-corporate-mono text-[11px] uppercase tracking-wider block">17–21 Dec 2026</span>
+              <strong class="text-white font-medium">Read your SIMS transcript code &amp; appeal path</strong>
+            </a>
+            <button type="button" onclick="openDocumentsCategory('forms_senate')" class="text-left px-3.5 sm:px-5 py-3.5 hover:bg-white/5 transition block">
+              <span class="text-[#dfc182] font-corporate-mono text-[11px] uppercase tracking-wider block">Before You Write</span>
+              <strong class="text-white font-medium">Verify Wits Health Form, 47–49% rules &amp; N+2 funding</strong>
             </button>
-            <button type="button" onclick="switchMode('deadlines')" class="text-left px-3.5 sm:px-5 py-3 hover:bg-white/5 transition flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-dark-amber"><i data-lucide="alarm-clock"></i></span>
-              <span><span class="text-slate-300">Deadlines:</span> <strong class="text-amber-200 tabular-nums">02–06 Jan 2027</strong></span>
-            </button>
-            <button type="button" onclick="openAboutSection('desks')" class="text-left px-3.5 sm:px-5 py-3 hover:bg-white/5 transition flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-dark-violet"><i data-lucide="graduation-cap"></i></span>
-              <span><span class="text-slate-300">Coverage:</span> <strong class="text-white">All 5 Faculties</strong></span>
-            </button>
-            <button type="button" onclick="switchMode('student')" class="text-left px-3.5 sm:px-5 py-3 hover:bg-white/5 transition flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-dark-mint"><i data-lucide="coins"></i></span>
-              <span><span class="text-slate-300">Fees:</span> <strong class="text-white tabular-nums">R 250 – R 650</strong></span>
+            <button type="button" onclick="switchMode('deadlines')" class="text-left px-3.5 sm:px-5 py-3.5 hover:bg-white/5 transition block">
+              <span class="text-[#dfc182] font-corporate-mono text-[11px] uppercase tracking-wider block">02–06 Jan 2027 (24:00)</span>
+              <strong class="text-white font-medium">Merge everything into one PDF before midnight</strong>
             </button>
           </div>
         </div>
@@ -341,18 +300,57 @@ function renderHomeView() {
   }
 
   document.getElementById('homeView').innerHTML = `
-    <!-- WHAT WE CHECK (SMOOTH FLOWING ANIMATED LIST WITH CANVA ICONS & 3-PHOTO MOSAIC) -->
-    <section data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-7" style="border-top: 3px solid #002855;">
+    <!-- STORYBOARD ACT 1: READ YOUR RESULTS CODE (DEEP WITS BLUE + EAST CAMPUS PHOTO TEMPLATE) -->
+    <section id="storyChapterCodes" data-reveal class="photo-section-blue px-4 sm:px-8 py-6 sm:py-8 space-y-4">
+      <img src="${REAL_WITS_PHOTOS.eastCampus}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="Student checking academic transcript in campus library" class="photo-banner-img" />
+      <div class="photo-banner-scrim" aria-hidden="true"></div>
+
+      <div class="flex flex-wrap items-end justify-between gap-3 border-b border-white/15 pb-3.5">
+        <div class="space-y-1">
+          <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Results Codes on Your Transcript</h2>
+          <p class="text-xs sm:text-sm text-slate-200">Find the progression code printed on your 2026 Self-Service results to see your exact next step.</p>
+        </div>
+        <button type="button" onclick="toggleShowAllSimsCodes()" class="hero-btn-ghost px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white tap-target">
+          ${state.showAllCodes ? 'Show Top 5' : `Show All ${allProgressionEntries.length}`}
+        </button>
+      </div>
+
+      <div class="glide-list glide-list-dark divide-y divide-white/10 blue-glass-panel" data-glide-list>
+        <div class="glide-highlight-pill" data-glide-pill></div>
+        ${progressionEntries.map((entry, idx) => `
+          <div
+            onclick="startIntakeWithCode('${entry.code}')"
+            style="--cascade-delay: ${idx * 45}ms;"
+            class="cascade-item glide-row p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+            data-glide-row
+          >
+            <div class="flex items-start gap-3.5 min-w-0">
+              <span class="font-corporate-mono text-xs font-bold px-2.5 py-1 rounded shrink-0 mt-0.5 text-center min-w-[60px] ${entry.badgeCls}">${escapeHtml(entry.code)}</span>
+              <div class="text-sm min-w-0">
+                <strong class="font-semibold text-white">${escapeHtml(entry.meta.title)}:</strong>
+                <span class="text-slate-200"> ${escapeHtml(entry.meta.action)}</span>
+              </div>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); startIntakeWithCode('${entry.code}');" class="btn-arrow-slide ${entry.meta.appealable ? 'hero-btn-primary-gold font-bold' : 'hero-btn-ghost text-white font-semibold'} px-3.5 py-1.5 text-xs shrink-0 self-start sm:self-center">
+              <span>${entry.meta.appealable ? 'Start Appeal' : 'See Options'}</span> <span class="arrow-glyph">&rarr;</span>
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+
+    <!-- STORYBOARD ACT 2: WHAT WE CHECK BEFORE YOU SUBMIT (GREAT HALL BACKDROP + 3 CAMPUS PHOTOGRAPHS, ZERO ICONS) -->
+    <section data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-8" style="border-top: 3px solid #002855;">
       <img src="${REAL_WITS_PHOTOS.greatHallMain}" alt="" aria-hidden="true" class="photo-bg-media" />
       <div class="photo-bg-wash" aria-hidden="true"></div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 items-center">
         <div class="lg:col-span-7 space-y-4">
-          <div class="flex items-center gap-3">
-            <span class="canva-icon canva-teal"><i data-lucide="clipboard-check"></i></span>
+          <div class="space-y-1">
             <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text">
               What We Check Before You Submit
             </h2>
+            <p class="text-xs sm:text-sm text-slate-700">Before writing your appeal letter, your Faculty specialist audits four technical rules that decide most outcomes.</p>
           </div>
 
           <div
@@ -376,12 +374,9 @@ function renderHomeView() {
                   onclick="focusChecksFlowItem(${idx})"
                 >
                   <span class="flow-list-dot" aria-hidden="true"></span>
-                  <div class="flow-list-body flex items-start gap-3.5">
-                    <span class="canva-icon ${item.tone} mt-0.5"><i data-lucide="${item.icon}"></i></span>
-                    <div class="min-w-0">
-                      <h3 class="font-corporate-serif text-base font-semibold wits-navy-text flow-list-title">${escapeHtml(item.title)}</h3>
-                      <p class="text-sm text-slate-600 flow-list-desc">${escapeHtml(item.desc)}</p>
-                    </div>
+                  <div class="flow-list-body min-w-0">
+                    <h3 class="font-corporate-serif text-base font-semibold wits-navy-text flow-list-title">${escapeHtml(item.title)}</h3>
+                    <p class="text-sm text-slate-700 flow-list-desc">${escapeHtml(item.desc)}</p>
                   </div>
                 </li>
               `).join('')}
@@ -417,7 +412,6 @@ function renderHomeView() {
             </div>
           </div>
           <button type="button" onclick="switchMode('student')" class="btn-arrow-slide w-full btn-corp-primary py-3 px-4 text-sm font-semibold tap-target inline-flex items-center justify-center gap-2">
-            <i data-lucide="rocket" class="w-4 h-4 text-cyan-200"></i>
             <span>Start My Appeal</span>
             <span class="arrow-glyph">&rarr;</span>
           </button>
@@ -425,59 +419,24 @@ function renderHomeView() {
       </div>
     </section>
 
-    <!-- INTERACTIVE APPEAL GUIDE -->
+    <!-- STORYBOARD ACT 3: BUILD YOUR PROOF & SINGLE MERGED PDF (LIBRARY LAWNS & JACARANDAS BACKDROP) -->
     ${buildHomeVisualGuidesSectionHtml()}
 
-    <!-- INTERACTIVE FLOWING RESULTS CODES WITH LIBRARY BACKGROUND -->
-    <section data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-7 space-y-4">
-      <img src="${REAL_WITS_PHOTOS.grandLibrary}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.eastCampus}';" alt="" aria-hidden="true" class="photo-bg-media" />
-      <div class="photo-bg-wash" aria-hidden="true"></div>
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div class="flex items-center gap-3">
-          <span class="canva-icon canva-sky"><i data-lucide="scan-search"></i></span>
-          <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text">Results Codes</h2>
-        </div>
-        <button type="button" onclick="toggleShowAllSimsCodes()" class="btn-corp-neutral px-3.5 py-1.5 text-xs sm:text-sm font-semibold tap-target">
-          ${state.showAllCodes ? 'Show Top 5' : `Show All ${allProgressionEntries.length}`}
-        </button>
-      </div>
+    <!-- STORYBOARD ACT 4: MIDNIGHT SUBMISSION TIMETABLE (DEEP WITS BLUE + JACARANDAS PHOTO TEMPLATE) -->
+    <section data-reveal class="photo-section-blue px-4 sm:px-8 py-6 sm:py-8 space-y-4">
+      <img src="${REAL_WITS_PHOTOS.jacarandas}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.libraryLawns}';" alt="Students preparing academic files on campus" class="photo-banner-img" />
+      <div class="photo-banner-scrim" aria-hidden="true"></div>
 
-      <div class="glide-list divide-y divide-slate-100 bg-white/85 rounded-md border border-slate-200/75" data-glide-list>
-        <div class="glide-highlight-pill" data-glide-pill></div>
-        ${progressionEntries.map((entry, idx) => `
-          <div
-            onclick="startIntakeWithCode('${entry.code}')"
-            style="--cascade-delay: ${idx * 45}ms;"
-            class="cascade-item glide-row p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
-            data-glide-row
-          >
-            <div class="flex items-start gap-3 min-w-0">
-              <span class="font-corporate-mono text-xs font-bold px-2.5 py-1 rounded shrink-0 mt-0.5 text-center min-w-[58px]" style="${entry.nodeStyle}">${escapeHtml(entry.code)}</span>
-              <div class="text-sm min-w-0">
-                <strong class="font-semibold wits-navy-text">${escapeHtml(entry.meta.title)}:</strong>
-                <span class="text-slate-600"> ${escapeHtml(entry.meta.action)}</span>
-              </div>
-            </div>
-            <button type="button" onclick="event.stopPropagation(); startIntakeWithCode('${entry.code}');" class="btn-arrow-slide ${entry.meta.appealable ? 'btn-corp-primary' : 'btn-corp-neutral'} px-3.5 py-1.5 text-xs font-semibold shrink-0 self-start sm:self-center">
-              <span>${entry.meta.appealable ? 'Appeal' : 'Options'}</span> <span class="arrow-glyph">&rarr;</span>
-            </button>
-          </div>
-        `).join('')}
-      </div>
-    </section>
-
-    <!-- INTERACTIVE APPEAL DEADLINES -->
-    <section data-reveal class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <span class="canva-icon canva-coral"><i data-lucide="calendar-clock"></i></span>
-          <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text">Appeal Deadlines</h2>
+        <div class="space-y-1">
+          <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Official WRC Appeal Deadlines</h2>
+          <p class="text-xs sm:text-sm text-slate-200">Wits Student Self-Service closes strictly at 24:00 on your Faculty cutoff date.</p>
         </div>
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="setHomeScheduleTab('normal')" class="editorial-tab-btn ${state.homeScheduleTab === 'normal' ? 'is-selected' : 'is-unselected'}">
+          <button type="button" onclick="setHomeScheduleTab('normal')" class="px-3.5 py-1.5 rounded text-xs sm:text-sm font-semibold border transition ${state.homeScheduleTab === 'normal' ? 'bg-white text-[#002855] border-white' : 'bg-white/10 text-white border-white/25 hover:bg-white/15'}">
             Normal Exams
           </button>
-          <button type="button" onclick="setHomeScheduleTab('deferred')" class="editorial-tab-btn ${state.homeScheduleTab === 'deferred' ? 'is-selected' : 'is-unselected'}">
+          <button type="button" onclick="setHomeScheduleTab('deferred')" class="px-3.5 py-1.5 rounded text-xs sm:text-sm font-semibold border transition ${state.homeScheduleTab === 'deferred' ? 'bg-white text-[#002855] border-white' : 'bg-white/10 text-white border-white/25 hover:bg-white/15'}">
             Supp / Deferred
           </button>
         </div>
@@ -485,41 +444,14 @@ function renderHomeView() {
       ${buildSingleWrcMatrixHtml(state.homeScheduleTab || 'normal', state.highlightedMatrixFaculty)}
     </section>
 
-    <!-- FULL-WIDTH SCRIMMED LECTURE HALL PHOTO BANNER -->
-    <section data-reveal class="photo-banner-dark px-5 sm:px-8 py-6 sm:py-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
-      <img
-        src="${REAL_WITS_PHOTOS.lectureHall}"
-        onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.libraryLawns}';"
-        alt="University students studying in lecture hall"
-        class="photo-banner-img"
-      />
-      <div class="photo-banner-scrim" aria-hidden="true"></div>
+    <!-- STORYBOARD ACT 5: YOUR FACULTY SPECIALIST DESKS (CAMPUS LAWNS BACKDROP + REAL CAMPUS PHOTOS) -->
+    <section data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-8 space-y-5" style="border-top: 3px solid #002855;">
+      <img src="${REAL_WITS_PHOTOS.libraryLawns}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="" aria-hidden="true" class="photo-bg-media" />
+      <div class="photo-bg-wash" aria-hidden="true"></div>
 
-      <div class="flex items-start sm:items-center gap-3.5 max-w-2xl">
-        <span class="canva-icon canva-icon-lg canva-dark-teal"><i data-lucide="rocket"></i></span>
-        <div class="space-y-1">
-          <h2 class="font-corporate-serif text-lg sm:text-xl font-semibold text-white">Ready to build your single appeal PDF before midnight?</h2>
-          <p class="text-xs sm:text-sm text-slate-200">Get matched to your Faculty specialist desk in minutes, with hardship fee waivers available.</p>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <button type="button" onclick="switchMode('student')" class="btn-arrow-slide hero-btn-primary-gold px-5 py-2.5 text-xs sm:text-sm font-bold tap-target inline-flex items-center gap-2">
-          <span>Start My Appeal</span>
-          <span class="arrow-glyph">&rarr;</span>
-        </button>
-        <button type="button" onclick="openDocumentsCategory('all')" class="hero-btn-ghost px-4 py-2.5 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center gap-1.5">
-          <i data-lucide="folder-heart" class="w-4 h-4 text-amber-300"></i>
-          <span>Official PDFs</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- 5 INTERACTIVE TILT FACULTY DESKS WITH CAMPUS PHOTO HEADERS -->
-    <section data-reveal class="space-y-4">
-      <div class="flex items-center gap-3">
-        <span class="canva-icon canva-teal"><i data-lucide="graduation-cap"></i></span>
+      <div class="space-y-1">
         <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text">Faculty Desks</h2>
+        <p class="text-xs sm:text-sm text-slate-700">Each appeal is matched to an advisor grounded in your Faculty's 2026 rules book and committee schedule.</p>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -542,25 +474,23 @@ function renderHomeView() {
                   />
                   <div class="faculty-photo-scrim" aria-hidden="true"></div>
                   <div class="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
-                    ${buildCountdownBadgeHtml(theme.cutoffIso, 'short')}
-                    <span class="px-2 py-0.5 rounded-full bg-white/95 text-[#002855] font-corporate-mono text-[10.5px] font-bold shadow-sm">
+                    ${buildCountdownBadgeHtml(theme.cutoffIso, 'short', true)}
+                    <span class="px-2.5 py-0.5 rounded bg-slate-950/65 text-white border border-white/20 font-corporate-mono text-[10.5px] font-semibold">
                       ${escapeHtml(theme.normalCutoff)}
                     </span>
                   </div>
-                  <div class="absolute bottom-2.5 left-3.5 right-3.5 z-10 flex items-center gap-2.5">
-                    <span class="canva-icon canva-icon-sm ${fac.canvaTone || 'canva-teal'}"><i data-lucide="${fac.icon || 'graduation-cap'}"></i></span>
+                  <div class="absolute bottom-2.5 left-3.5 right-3.5 z-10">
                     <h3 class="font-corporate-serif text-base font-semibold text-white leading-snug drop-shadow-sm truncate">${escapeHtml(fac.name)}</h3>
                   </div>
                 </div>
                 <div class="p-4 pb-2">
-                  <p class="text-sm text-slate-600">${escapeHtml(fac.expertFocus)}</p>
+                  <p class="text-sm text-slate-700">${escapeHtml(fac.expertFocus)}</p>
                 </div>
               </div>
 
-              <div class="px-4 pb-4 pt-3 mt-1 border-t border-slate-100 flex items-center justify-between gap-2">
-                <a href="${escapeHtml(fac.handbookUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs sm:text-sm font-semibold wits-navy-text hover:underline inline-flex items-center gap-1">
-                  <i data-lucide="book-open" class="w-3.5 h-3.5 text-slate-500"></i>
-                  <span>Rules PDF &nearr;</span>
+              <div class="px-4 pb-4 pt-3 mt-1 border-t border-slate-300/60 flex items-center justify-between gap-2">
+                <a href="${escapeHtml(fac.handbookUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs sm:text-sm font-semibold wits-navy-text hover:underline">
+                  Rules PDF &nearr;
                 </a>
                 <button type="button" onclick="startIntakeForFaculty('${facKey}')" class="btn-arrow-slide btn-corp-primary px-3.5 py-2 text-xs font-semibold tap-target">
                   <span>Start Appeal</span> <span class="arrow-glyph">&rarr;</span>
@@ -569,6 +499,32 @@ function renderHomeView() {
             </article>
           `;
         }).join('')}
+      </div>
+    </section>
+
+    <!-- FINAL BLUE CALLOUT BANNER WITH GREAT HALL PHOTOGRAPH -->
+    <section data-reveal class="photo-banner-dark px-5 sm:px-8 py-6 sm:py-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <img
+        src="${REAL_WITS_PHOTOS.greatHallMain}"
+        onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.eastCampus}';"
+        alt="Wits Great Hall sandstone columns"
+        class="photo-banner-img"
+      />
+      <div class="photo-banner-scrim" aria-hidden="true"></div>
+
+      <div class="space-y-1 max-w-2xl">
+        <h2 class="font-corporate-serif text-lg sm:text-xl font-semibold text-white">Ready to build your single appeal PDF before midnight?</h2>
+        <p class="text-xs sm:text-sm text-slate-200">Get matched to your Faculty specialist desk in minutes, with hardship fee waivers available.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <button type="button" onclick="switchMode('student')" class="btn-arrow-slide hero-btn-primary-gold px-5 py-2.5 text-xs sm:text-sm font-bold tap-target inline-flex items-center gap-2">
+          <span>Start My Appeal</span>
+          <span class="arrow-glyph">&rarr;</span>
+        </button>
+        <button type="button" onclick="openDocumentsCategory('all')" class="hero-btn-ghost px-4 py-2.5 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center">
+          <span>Official PDFs</span>
+        </button>
       </div>
     </section>
   `;
@@ -590,30 +546,30 @@ function buildSingleWrcMatrixHtml(scheduleKey, highlightFac) {
   const mobCol = cols.find(c => c.key === mobFacKey) || cols[4];
 
   return `
-    <div class="corp-panel p-4 sm:p-5 bg-white space-y-3 print-box view-animate-in">
+    <div class="corp-panel p-4 sm:p-5 space-y-3 print-box view-animate-in">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-corporate-serif text-base sm:text-lg font-semibold wits-navy-text">${simpleTitle}</h3>
-        <span class="text-xs font-semibold text-slate-500">Tap a Faculty column to highlight &middot; Closes 24:00</span>
+        <span class="text-xs font-semibold text-slate-600">Tap a Faculty column to highlight &middot; Closes 24:00</span>
       </div>
 
       <!-- Mobile Faculty Switcher With Staggered Row Cascade -->
       <div class="md:hidden space-y-2.5">
         <div class="mobile-pill-scroll no-scrollbar -mx-1 px-1">
           ${cols.map(col => `
-            <button type="button" onclick="selectMobileMatrixFaculty('${col.key}')" class="shrink-0 px-3.5 py-1.5 rounded text-xs font-semibold border transition ${mobCol.key === col.key ? 'bg-[#002855] text-white border-[#002855]' : 'bg-slate-50 text-slate-700 border-slate-200'}">
+            <button type="button" onclick="selectMobileMatrixFaculty('${col.key}')" class="shrink-0 px-3.5 py-1.5 rounded text-xs font-semibold border transition ${mobCol.key === col.key ? 'bg-[#002855] text-white border-[#002855]' : 'bg-[#faf8f4]/85 text-slate-700 border-slate-300'}">
               ${escapeHtml(col.short)}
             </button>
           `).join('')}
         </div>
 
-        <div class="rounded border border-slate-200 overflow-hidden divide-y divide-slate-200 bg-white">
+        <div class="rounded border border-slate-300/80 overflow-hidden divide-y divide-slate-200/80 bg-[#faf8f4]/85">
           <div class="px-3.5 py-2 bg-[#002855] text-white text-xs font-semibold flex items-center justify-between">
             <span>${escapeHtml(mobCol.label)}</span>
-            <button type="button" onclick="startIntakeForFaculty('${mobCol.key}')" class="text-amber-200 underline text-[11px]">Appeal &rarr;</button>
+            <button type="button" onclick="startIntakeForFaculty('${mobCol.key}')" class="text-[#dfc182] underline text-[11px]">Appeal &rarr;</button>
           </div>
           ${mat.rows.map((r, rIdx) => `
-            <div style="--cascade-delay: ${rIdx * 35}ms;" class="cascade-item px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${r.isDeadline ? 'bg-rose-50/90 border-l-4 border-l-rose-700' : ''}">
-              <span class="${r.isDeadline ? 'text-rose-950 font-bold' : 'text-slate-600'}">${escapeHtml(r.milestone)}</span>
+            <div style="--cascade-delay: ${rIdx * 35}ms;" class="cascade-item px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${r.isDeadline ? 'bg-rose-50/85 border-l-4 border-l-rose-700' : ''}">
+              <span class="${r.isDeadline ? 'text-rose-950 font-bold' : 'text-slate-700'}">${escapeHtml(r.milestone)}</span>
               <span class="tabular-nums font-bold shrink-0 text-right ${r.isDeadline ? 'text-rose-800' : 'wits-navy-text'}">${escapeHtml(r[mobCol.key])}</span>
             </div>
           `).join('')}
@@ -672,34 +628,31 @@ function renderDeadlinesView() {
   const isDeferredOnly = state.deadlinesCycleFilter === 'deferred';
   const countdownCards = isDeferredOnly
     ? [
-        { key: 'HealthSciences', name: 'Health Sciences', date: '02 Jan 2027 (24:00)', iso: '2027-01-02T23:59:59+02:00', icon: 'heart-pulse', tone: 'canva-coral' },
-        { key: 'EBE', name: 'Engineering (EBE)', date: '26 Jan 2027 (24:00)', iso: '2027-01-26T23:59:59+02:00', icon: 'compass', tone: 'canva-sky' },
-        { key: 'CLM', name: 'Commerce, Law & Mgmt', date: '27 Jan 2027 (24:00)', iso: '2027-01-27T23:59:59+02:00', icon: 'scale', tone: 'canva-amber' },
-        { key: 'Humanities', name: 'Humanities & Edu', date: '28 Jan 2027 (24:00)', iso: '2027-01-28T23:59:59+02:00', icon: 'palette', tone: 'canva-violet' },
-        { key: 'Science', name: 'Science', date: '29 Jan 2027 (24:00)', iso: '2027-01-29T23:59:59+02:00', icon: 'flask-conical', tone: 'canva-teal' },
+        { key: 'HealthSciences', name: 'Health Sciences', date: '02 Jan 2027 (24:00)', iso: '2027-01-02T23:59:59+02:00' },
+        { key: 'EBE', name: 'Engineering (EBE)', date: '26 Jan 2027 (24:00)', iso: '2027-01-26T23:59:59+02:00' },
+        { key: 'CLM', name: 'Commerce, Law & Mgmt', date: '27 Jan 2027 (24:00)', iso: '2027-01-27T23:59:59+02:00' },
+        { key: 'Humanities', name: 'Humanities & Edu', date: '28 Jan 2027 (24:00)', iso: '2027-01-28T23:59:59+02:00' },
+        { key: 'Science', name: 'Science', date: '29 Jan 2027 (24:00)', iso: '2027-01-29T23:59:59+02:00' },
       ]
     : [
-        { key: 'HealthSciences', name: 'Health Sciences', date: '02 Jan 2027 (24:00)', iso: '2027-01-02T23:59:59+02:00', icon: 'heart-pulse', tone: 'canva-coral' },
-        { key: 'EBE', name: 'Engineering (EBE)', date: '03 Jan 2027 (24:00)', iso: '2027-01-03T23:59:59+02:00', icon: 'compass', tone: 'canva-sky' },
-        { key: 'Humanities', name: 'Humanities & Edu', date: '04 Jan 2027 (24:00)', iso: '2027-01-04T23:59:59+02:00', icon: 'palette', tone: 'canva-violet' },
-        { key: 'CLM', name: 'Commerce, Law & Mgmt', date: '06 Jan 2027 (24:00)', iso: '2027-01-06T23:59:59+02:00', icon: 'scale', tone: 'canva-amber' },
-        { key: 'Science', name: 'Science', date: '06 Jan 2027 (24:00)', iso: '2027-01-06T23:59:59+02:00', icon: 'flask-conical', tone: 'canva-teal' },
+        { key: 'HealthSciences', name: 'Health Sciences', date: '02 Jan 2027 (24:00)', iso: '2027-01-02T23:59:59+02:00' },
+        { key: 'EBE', name: 'Engineering (EBE)', date: '03 Jan 2027 (24:00)', iso: '2027-01-03T23:59:59+02:00' },
+        { key: 'Humanities', name: 'Humanities & Edu', date: '04 Jan 2027 (24:00)', iso: '2027-01-04T23:59:59+02:00' },
+        { key: 'CLM', name: 'Commerce, Law & Mgmt', date: '06 Jan 2027 (24:00)', iso: '2027-01-06T23:59:59+02:00' },
+        { key: 'Science', name: 'Science', date: '06 Jan 2027 (24:00)', iso: '2027-01-06T23:59:59+02:00' },
       ];
 
   document.getElementById('deadlinesView').innerHTML = `
     <div class="view-animate-in space-y-5">
-      <div class="corp-panel overflow-hidden">
-        <div class="photo-banner-dark rounded-none border-0 px-5 sm:px-7 py-6 sm:py-7 flex flex-wrap items-center justify-between gap-3">
-          <img src="${REAL_WITS_PHOTOS.libraryLawns}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="Sunlit university campus lawns and jacarandas" class="photo-banner-img" />
-          <div class="photo-banner-scrim" aria-hidden="true"></div>
-          <div class="flex items-center gap-3">
-            <span class="canva-icon canva-dark-amber"><i data-lucide="alarm-clock"></i></span>
-            <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Appeal Deadlines &amp; Live Countdowns</h1>
-          </div>
+      <div class="photo-section-blue p-5 sm:p-7 space-y-5">
+        <img src="${REAL_WITS_PHOTOS.libraryLawns}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="University campus lawns and jacarandas" class="photo-banner-img" />
+        <div class="photo-banner-scrim" aria-hidden="true"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
+          <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Appeal Deadlines (24:00 Cutoffs)</h1>
           <div class="flex items-center gap-2 no-print">
-            <button type="button" onclick="window.print()" class="hero-btn-ghost px-3 py-1.5 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5">
-              <i data-lucide="printer" class="w-3.5 h-3.5"></i>
-              <span>Print</span>
+            <button type="button" onclick="window.print()" class="hero-btn-ghost px-3 py-1.5 text-xs sm:text-sm font-semibold text-white">
+              Print
             </button>
             <button type="button" onclick="openDocumentsCategory('wrc_booklets')" class="btn-arrow-slide hero-btn-primary-gold px-3.5 py-1.5 text-xs sm:text-sm font-semibold">
               <span>Official Date PDFs</span> <span class="arrow-glyph">&rarr;</span>
@@ -707,10 +660,10 @@ function renderDeadlinesView() {
           </div>
         </div>
 
-        <div class="p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white no-print">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 no-print">
           <div class="mobile-pill-scroll no-scrollbar flex items-center gap-1.5">
             ${facPills.map(fp => `
-              <button type="button" onclick="setHighlightedMatrixFaculty('${fp.key}')" class="shrink-0 px-3 py-1.5 text-xs font-semibold rounded border transition ${hl === fp.key ? 'bg-[#002855] text-white border-[#002855]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+              <button type="button" onclick="setHighlightedMatrixFaculty('${fp.key}')" class="shrink-0 px-3 py-1.5 text-xs font-semibold rounded border transition ${hl === fp.key ? 'bg-white text-[#002855] border-white' : 'bg-white/10 text-white border-white/25 hover:bg-white/15'}">
                 ${escapeHtml(fp.label)}
               </button>
             `).join('')}
@@ -722,64 +675,51 @@ function renderDeadlinesView() {
               { k: 'normal', l: 'Normal' },
               { k: 'deferred', l: 'Supp / Deferred' }
             ].map(tab => `
-              <button type="button" onclick="setDeadlinesCycleFilter('${tab.k}')" class="px-3 py-1.5 text-xs font-semibold rounded border transition ${state.deadlinesCycleFilter === tab.k ? 'bg-[#002855] text-white border-[#002855]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+              <button type="button" onclick="setDeadlinesCycleFilter('${tab.k}')" class="px-3 py-1.5 text-xs font-semibold rounded border transition ${state.deadlinesCycleFilter === tab.k ? 'bg-white text-[#002855] border-white' : 'bg-white/10 text-white border-white/25 hover:bg-white/15'}">
                 ${escapeHtml(tab.l)}
               </button>
             `).join('')}
           </div>
         </div>
-      </div>
 
-      <!-- Visual 5-Faculty Live Countdown Indicator Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 no-print">
-        ${countdownCards.filter(fc => !hl || hl === fc.key).map((fc, idx) => `
-          <div
-            onclick="setHighlightedMatrixFaculty('${fc.key}')"
-            style="--cascade-delay: ${idx * 45}ms;"
-            class="cascade-item card-3d interactive-card p-3.5 cursor-pointer flex flex-col justify-between gap-2.5 ${hl === fc.key ? 'ring-2 ring-[#002855]' : ''}"
-          >
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="canva-icon canva-icon-xs ${fc.tone}"><i data-lucide="${fc.icon}"></i></span>
-                ${buildCountdownBadgeHtml(fc.iso, 'full')}
+        <!-- Translucent Dark-Blue 5-Faculty Cutoff Strip Integrated Into Background -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 no-print">
+          ${countdownCards.filter(fc => !hl || hl === fc.key).map((fc, idx) => `
+            <div
+              onclick="setHighlightedMatrixFaculty('${fc.key}')"
+              style="--cascade-delay: ${idx * 45}ms;"
+              class="cascade-item blue-glass-card p-3.5 cursor-pointer flex flex-col justify-between gap-2.5 ${hl === fc.key ? 'ring-1 ring-[#dfc182]' : ''}"
+            >
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-corporate-serif text-sm font-semibold text-white leading-snug truncate">${escapeHtml(fc.name)}</span>
+                </div>
+                <div class="font-corporate-mono text-xs font-semibold text-slate-200 tabular-nums">${escapeHtml(fc.date)}</div>
+                <div class="pt-0.5">${buildCountdownBadgeHtml(fc.iso, 'short', true)}</div>
               </div>
-              <div>
-                <div class="font-corporate-serif text-sm font-semibold wits-navy-text leading-snug">${escapeHtml(fc.name)}</div>
-                <div class="font-corporate-mono text-xs font-bold text-slate-700 tabular-nums mt-0.5">${escapeHtml(fc.date)}</div>
-              </div>
-              ${buildCountdownMeterHtml(fc.iso)}
+              <button type="button" onclick="event.stopPropagation(); startIntakeForFaculty('${fc.key}');" class="text-xs font-semibold text-[#dfc182] hover:underline text-left">
+                Start Appeal &rarr;
+              </button>
             </div>
-            <button type="button" onclick="event.stopPropagation(); startIntakeForFaculty('${fc.key}');" class="text-xs font-semibold text-[#0d4785] hover:underline text-left">
-              Start Appeal &rarr;
-            </button>
-          </div>
-        `).join('')}
+          `).join('')}
+        </div>
       </div>
 
       ${(state.deadlinesCycleFilter === 'both' || state.deadlinesCycleFilter === 'normal') ? buildSingleWrcMatrixHtml('normal', hl) : ''}
       ${(state.deadlinesCycleFilter === 'both' || state.deadlinesCycleFilter === 'deferred') ? buildSingleWrcMatrixHtml('deferred', hl) : ''}
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-        <div class="card-3d interactive-card p-4 flex items-start gap-3">
-          <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="timer"></i></span>
-          <div>
-            <strong class="font-semibold wits-navy-text">Deferred Exams:</strong>
-            <span class="text-slate-600"> Apply on Self-Service within 3 days of a missed exam.</span>
-          </div>
+        <div class="card-3d interactive-card p-4">
+          <strong class="font-semibold wits-navy-text">Deferred Exams:</strong>
+          <span class="text-slate-700"> Apply on Self-Service within 3 days of a missed exam.</span>
         </div>
-        <div class="card-3d interactive-card p-4 flex items-start gap-3">
-          <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="calendar-x-2"></i></span>
-          <div>
-            <strong class="font-semibold wits-navy-text">Dropping Modules:</strong>
-            <span class="text-slate-600"> Last dates are 30 April (Sem 1) and 30 September (Sem 2).</span>
-          </div>
+        <div class="card-3d interactive-card p-4">
+          <strong class="font-semibold wits-navy-text">Dropping Modules:</strong>
+          <span class="text-slate-700"> Last dates are 30 April (Sem 1) and 30 September (Sem 2).</span>
         </div>
-        <div class="card-3d interactive-card p-4 flex items-start gap-3">
-          <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="alarm-clock"></i></span>
-          <div>
-            <strong class="font-semibold wits-navy-text">Midnight Cutoff:</strong>
-            <span class="text-slate-600"> Portal closes at 24:00 sharp. Upload a day early.</span>
-          </div>
+        <div class="card-3d interactive-card p-4">
+          <strong class="font-semibold wits-navy-text">Midnight Cutoff:</strong>
+          <span class="text-slate-700"> Portal closes at 24:00 sharp. Upload a day early.</span>
         </div>
       </div>
     </div>
@@ -791,9 +731,9 @@ function renderDeadlinesView() {
 function renderAboutView() {
   const sec = state.aboutSection || 'overview';
   const tabs = [
-    { id: 'overview', label: 'Who We Are', icon: 'users' },
-    { id: 'desks', label: 'Faculty Desks', icon: 'graduation-cap' },
-    { id: 'governance', label: 'Privacy & Rules', icon: 'shield-check' }
+    { id: 'overview', label: 'Who We Are' },
+    { id: 'desks', label: 'Faculty Desks' },
+    { id: 'governance', label: 'Privacy & Rules' }
   ];
 
   document.getElementById('aboutView').innerHTML = `
@@ -804,20 +744,15 @@ function renderAboutView() {
       <div class="photo-banner-dark px-5 sm:px-6 py-5 sm:py-6 flex flex-wrap items-center justify-between gap-3">
         <img src="${REAL_WITS_PHOTOS.greatHallMain}" alt="University sandstone columns" class="photo-banner-img" />
         <div class="photo-banner-scrim" aria-hidden="true"></div>
-        <div class="flex items-center gap-3">
-          <span class="canva-icon canva-dark-violet"><i data-lucide="sparkles"></i></span>
-          <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">About Us</h1>
-        </div>
+        <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">About Us</h1>
         <button type="button" onclick="switchMode('student')" class="btn-arrow-slide hero-btn-primary-gold px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-          <i data-lucide="rocket" class="w-3.5 h-3.5 text-[#008294]"></i>
           <span>Start My Appeal</span> <span class="arrow-glyph">&rarr;</span>
         </button>
       </div>
 
-      <div class="mobile-pill-scroll no-scrollbar flex gap-1.5 border-b border-slate-200 pb-3">
+      <div class="mobile-pill-scroll no-scrollbar flex gap-1.5 border-b border-slate-300/70 pb-3">
         ${tabs.map(t => `
-          <button type="button" onclick="openAboutSection('${t.id}')" class="editorial-tab-btn shrink-0 inline-flex items-center gap-1.5 ${sec === t.id ? 'is-selected' : 'is-unselected'}">
-            <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>
+          <button type="button" onclick="openAboutSection('${t.id}')" class="editorial-tab-btn shrink-0 ${sec === t.id ? 'is-selected' : 'is-unselected'}">
             <span>${escapeHtml(t.label)}</span>
           </button>
         `).join('')}
@@ -853,26 +788,17 @@ function renderAboutView() {
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-            <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-2" style="--cascade-delay: 40ms;">
-              <div class="flex items-center gap-2.5">
-                <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="wand-sparkles"></i></span>
-                <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Prevent Simple Mistakes</h2>
-              </div>
-              <p class="text-slate-600">Most appeals fail over a standard GP sick note or missing N+2 funding proof. We fix those gaps before you upload.</p>
+            <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-1.5" style="--cascade-delay: 40ms;">
+              <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Prevent Simple Mistakes</h2>
+              <p class="text-slate-700">Most appeals fail over a standard GP sick note or missing N+2 funding proof. We fix those gaps before you upload.</p>
             </div>
-            <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-2" style="--cascade-delay: 110ms;">
-              <div class="flex items-center gap-2.5">
-                <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="graduation-cap"></i></span>
-                <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Matched by Faculty</h2>
-              </div>
-              <p class="text-slate-600">Your case is checked against your Faculty's 2026 rules book and compiled into one clean PDF.</p>
+            <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-1.5" style="--cascade-delay: 110ms;">
+              <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Matched by Faculty</h2>
+              <p class="text-slate-700">Your case is checked against your Faculty's 2026 rules book and compiled into one clean PDF.</p>
             </div>
-            <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-2" style="--cascade-delay: 180ms;">
-              <div class="flex items-center gap-2.5">
-                <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="zap"></i></span>
-                <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">8–12 Hour Turnaround</h2>
-              </div>
-              <p class="text-slate-600">Built around strict January midnight deadlines, with hardship fee waivers available.</p>
+            <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-1.5" style="--cascade-delay: 180ms;">
+              <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">8–12 Hour Turnaround</h2>
+              <p class="text-slate-700">Built around strict January midnight deadlines, with hardship fee waivers available.</p>
             </div>
           </div>
         </div>
@@ -892,24 +818,22 @@ function renderAboutView() {
                     />
                     <div class="faculty-photo-scrim" aria-hidden="true"></div>
                     <div class="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
-                      ${buildCountdownBadgeHtml(theme.cutoffIso, 'short')}
-                      <span class="px-2 py-0.5 rounded-full bg-white/95 text-[#002855] font-corporate-mono text-[10.5px] font-bold shadow-sm">
+                      ${buildCountdownBadgeHtml(theme.cutoffIso, 'short', true)}
+                      <span class="px-2.5 py-0.5 rounded bg-slate-950/65 text-white border border-white/20 font-corporate-mono text-[10.5px] font-semibold">
                         ${escapeHtml(theme.normalCutoff)}
                       </span>
                     </div>
-                    <div class="absolute bottom-2.5 left-3.5 right-3.5 z-10 flex items-center gap-2.5">
-                      <span class="canva-icon canva-icon-sm ${fac.canvaTone || 'canva-teal'}"><i data-lucide="${fac.icon || 'graduation-cap'}"></i></span>
+                    <div class="absolute bottom-2.5 left-3.5 right-3.5 z-10">
                       <h2 class="font-corporate-serif text-base font-semibold text-white leading-snug drop-shadow-sm truncate">${escapeHtml(fac.name)}</h2>
                     </div>
                   </div>
                   <div class="p-4 pb-2">
-                    <p class="text-sm text-slate-600">${escapeHtml(fac.expertFocus)}</p>
+                    <p class="text-sm text-slate-700">${escapeHtml(fac.expertFocus)}</p>
                   </div>
                 </div>
-                <div class="px-4 pb-4 pt-3 mt-1 border-t border-slate-100 flex items-center justify-between">
-                  <a href="${escapeHtml(fac.handbookUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs sm:text-sm font-semibold wits-navy-text hover:underline inline-flex items-center gap-1">
-                    <i data-lucide="book-open" class="w-3.5 h-3.5 text-slate-500"></i>
-                    <span>Rules PDF &nearr;</span>
+                <div class="px-4 pb-4 pt-3 mt-1 border-t border-slate-300/60 flex items-center justify-between">
+                  <a href="${escapeHtml(fac.handbookUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs sm:text-sm font-semibold wits-navy-text hover:underline">
+                    Rules PDF &nearr;
                   </a>
                   <button type="button" onclick="startIntakeForFaculty('${facKey}')" class="btn-arrow-slide btn-corp-primary px-3.5 py-2 text-xs font-semibold">
                     <span>Start Appeal</span> <span class="arrow-glyph">&rarr;</span>
@@ -921,26 +845,17 @@ function renderAboutView() {
         </div>
       ` : `
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm view-animate-in">
-          <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-2" style="--cascade-delay: 40ms;">
-            <div class="flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="users"></i></span>
-              <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Independent Service</h2>
-            </div>
-            <p class="text-slate-600">We prepare your documents outside Wits hearings. Only a fellow registered Wits student may sit with you inside a WRC-2 hearing.</p>
+          <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-1.5" style="--cascade-delay: 40ms;">
+            <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Independent Service</h2>
+            <p class="text-slate-700">We prepare your documents outside Wits hearings. Only a fellow registered Wits student may sit with you inside a WRC-2 hearing.</p>
           </div>
-          <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-2" style="--cascade-delay: 110ms;">
-            <div class="flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="heart-handshake"></i></span>
-              <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Medical Privacy</h2>
-            </div>
-            <p class="text-slate-600">You never have to share your exact diagnosis, only the stamped Wits Health Form showing how your studies were affected.</p>
+          <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-1.5" style="--cascade-delay: 110ms;">
+            <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Medical Privacy</h2>
+            <p class="text-slate-700">You never have to share your exact diagnosis, only the stamped Wits Health Form showing how your studies were affected.</p>
           </div>
-          <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-2" style="--cascade-delay: 180ms;">
-            <div class="flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="phone-call"></i></span>
-              <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">Free 24h Crisis Help</h2>
-            </div>
-            <p class="text-slate-600">Call the free Wits Crisis Line (<strong class="tabular-nums">0800 111 331</strong>) or CCDU (<strong class="tabular-nums">011 717 9140</strong>).</p>
+          <div data-tilt-card class="card-3d interactive-card cascade-item p-4 space-y-1.5" style="--cascade-delay: 180ms;">
+            <h2 class="font-corporate-serif text-base font-semibold wits-navy-text">POPIA Record Protection</h2>
+            <p class="text-slate-700">Your transcript, health documentation, and appeal drafts remain strictly confidential under POPIA Act 4 of 2013.</p>
           </div>
         </div>
       `}
@@ -967,10 +882,10 @@ function buildDocumentA4CoverHtml(doc) {
 
 function renderDocumentsView() {
   const groups = [
-    { id: 'wrc_booklets', title: 'WRC Rules & Deadlines', icon: 'calendar-range', tone: 'canva-violet' },
-    { id: 'faculty_rules', title: 'Faculty Rules Books', icon: 'library', tone: 'canva-sky' },
-    { id: 'forms_senate', title: 'Health Form & General Rules', icon: 'stethoscope', tone: 'canva-coral' },
-    { id: 'templates', title: 'Free Templates', icon: 'file-pen-line', tone: 'canva-mint' }
+    { id: 'wrc_booklets', title: 'WRC Rules & Deadlines' },
+    { id: 'faculty_rules', title: 'Faculty Rules Books' },
+    { id: 'forms_senate', title: 'Health Form & General Rules' },
+    { id: 'templates', title: 'Free Templates' }
   ];
 
   const facFilter = state.docFacultyFilter || 'All';
@@ -979,30 +894,28 @@ function renderDocumentsView() {
 
   document.getElementById('documentsView').innerHTML = `
     <div class="space-y-6 view-animate-in">
-      <div class="corp-panel overflow-hidden">
-        <div class="photo-banner-dark rounded-none border-0 px-5 sm:px-7 py-6 sm:py-7 flex flex-wrap items-center justify-between gap-3">
-          <img src="${REAL_WITS_PHOTOS.grandLibrary}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.eastCampus}';" alt="University reading room library shelves" class="photo-banner-img" />
-          <div class="photo-banner-scrim" aria-hidden="true"></div>
-          <div class="flex items-center gap-3">
-            <span class="canva-icon canva-dark-amber"><i data-lucide="folder-heart"></i></span>
-            <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Official Rules &amp; Free Templates</h1>
-          </div>
+      <div class="photo-section-blue p-5 sm:p-7 space-y-4">
+        <img src="${REAL_WITS_PHOTOS.eastCampus}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="Student reviewing official rulebooks in campus library" class="photo-banner-img" />
+        <div class="photo-banner-scrim" aria-hidden="true"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3.5">
+          <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Official Rules &amp; Free Templates</h1>
           <button type="button" onclick="switchMode('student')" class="btn-arrow-slide hero-btn-primary-gold px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 no-print">
             <span>Start My Appeal</span> <span class="arrow-glyph">&rarr;</span>
           </button>
         </div>
 
-        <div class="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white no-print">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
           <div class="mobile-pill-scroll no-scrollbar flex items-center gap-1.5">
             ${facOptions.map(f => `
-              <button type="button" onclick="setDocFacultyFilter('${f}')" class="shrink-0 px-3 py-1.5 text-xs font-semibold rounded border transition ${facFilter === f ? 'bg-[#002855] text-white border-[#002855]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+              <button type="button" onclick="setDocFacultyFilter('${f}')" class="shrink-0 px-3 py-1.5 text-xs font-semibold rounded border transition ${facFilter === f ? 'bg-white text-[#002855] border-white' : 'bg-white/10 text-white border-white/25 hover:bg-white/15'}">
                 ${f === 'HealthSciences' ? 'Health Sciences' : f}
               </button>
             `).join('')}
           </div>
           <div class="flex items-center gap-2">
-            <input id="inpDocSearch" type="text" value="${escapeHtml(state.docSearchQuery || '')}" oninput="updateDocSearch(this.value)" placeholder="Search PDFs..." class="corp-input px-3.5 py-1.5 text-xs sm:text-sm w-full sm:w-56" />
-            ${(facFilter !== 'All' || searchQ) ? `<button type="button" onclick="resetDocumentFilters()" class="btn-corp-neutral px-3 py-1.5 text-xs font-semibold shrink-0">Reset</button>` : ''}
+            <input id="inpDocSearch" type="text" value="${escapeHtml(state.docSearchQuery || '')}" oninput="updateDocSearch(this.value)" placeholder="Search PDFs..." class="corp-input px-3.5 py-1.5 text-xs sm:text-sm w-full sm:w-56 bg-[#faf8f4]" />
+            ${(facFilter !== 'All' || searchQ) ? `<button type="button" onclick="resetDocumentFilters()" class="hero-btn-ghost text-white px-3 py-1.5 text-xs font-semibold shrink-0">Reset</button>` : ''}
           </div>
         </div>
       </div>
@@ -1019,9 +932,10 @@ function renderDocumentsView() {
         });
         if (docsInGroup.length === 0) return '';
         return `
-          <section id="doc-cat-${group.id}" data-reveal class="space-y-3">
-            <div class="flex items-center gap-2.5 border-b border-slate-200 pb-2">
-              <span class="canva-icon canva-icon-sm ${group.tone}"><i data-lucide="${group.icon}"></i></span>
+          <section id="doc-cat-${group.id}" data-reveal class="photo-bg-panel p-5 sm:p-6 space-y-3.5">
+            <img src="${REAL_WITS_PHOTOS.greatHallMain}" alt="" aria-hidden="true" class="photo-bg-media" />
+            <div class="photo-bg-wash" aria-hidden="true"></div>
+            <div class="border-b border-slate-300/70 pb-2">
               <h2 class="font-corporate-serif text-lg sm:text-xl font-semibold wits-navy-text">${escapeHtml(group.title)}</h2>
             </div>
 
@@ -1038,7 +952,7 @@ function renderDocumentsView() {
                     <div class="flex-1 min-w-0 flex flex-col justify-between self-stretch space-y-3">
                       <div class="space-y-1">
                         <h3 class="font-corporate-serif text-base font-semibold wits-navy-text leading-snug">${escapeHtml(doc.title)}</h3>
-                        <p class="text-sm text-slate-600">${escapeHtml(doc.summary)}</p>
+                        <p class="text-sm text-slate-700">${escapeHtml(doc.summary)}</p>
                       </div>
 
                       <div class="flex flex-wrap items-center gap-2">
@@ -1075,8 +989,6 @@ function renderProcessView() {
   const stages = [
     {
       num: 1,
-      icon: 'scan-search',
-      tone: 'canva-sky',
       title: 'Check Your Results Code (17–21 Dec)',
       points: [
         'MRNK, MAR, or MBR means exclusion is already waived, so do not appeal.',
@@ -1086,8 +998,6 @@ function renderProcessView() {
     },
     {
       num: 2,
-      icon: 'stethoscope',
-      tone: 'canva-coral',
       title: 'Gather Official Proof',
       points: [
         'Use the official Wits Health Form stamped by your doctor or CCDU (normal GP sick notes fail).',
@@ -1097,8 +1007,6 @@ function renderProcessView() {
     },
     {
       num: 3,
-      icon: 'layers',
-      tone: 'canva-teal',
       title: 'Merge Into One PDF & Upload Before Midnight (02–06 Jan)',
       points: [
         'Combine your appeal letter, transcript, Health Form, and proof into one single PDF.',
@@ -1107,8 +1015,6 @@ function renderProcessView() {
     },
     {
       num: 4,
-      icon: 'mic',
-      tone: 'canva-violet',
       title: 'WRC-2 In-Person Hearing (13–22 Jan)',
       points: [
         'Only for M1E (refused first appeal) and MRNL (N+2) students.',
@@ -1118,8 +1024,6 @@ function renderProcessView() {
     },
     {
       num: 5,
-      icon: 'award',
-      tone: 'canva-mint',
       title: 'Register or Switch Degrees',
       points: [
         'If readmitted (M1C or M2C): Register right away and sign your Faculty conditions.',
@@ -1133,18 +1037,14 @@ function renderProcessView() {
 
   document.getElementById('processView').innerHTML = `
     <div class="photo-bg-panel p-5 sm:p-7 space-y-5 view-animate-in">
-      <img src="${REAL_WITS_PHOTOS.libraryLawns}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="" aria-hidden="true" class="photo-bg-media" />
+      <img src="${REAL_WITS_PHOTOS.jacarandas}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="" aria-hidden="true" class="photo-bg-media" />
       <div class="photo-bg-wash" aria-hidden="true"></div>
 
       <div class="photo-banner-dark px-5 sm:px-6 py-5 sm:py-6 flex flex-wrap items-center justify-between gap-3">
-        <img src="${REAL_WITS_PHOTOS.jacarandas}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.eastCampus}';" alt="Students preparing appeal documents together" class="photo-banner-img" />
+        <img src="${REAL_WITS_PHOTOS.eastCampus}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="Students preparing appeal documents together" class="photo-banner-img" />
         <div class="photo-banner-scrim" aria-hidden="true"></div>
-        <div class="flex items-center gap-3">
-          <span class="canva-icon canva-dark-teal"><i data-lucide="git-branch"></i></span>
-          <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Appeal Process</h1>
-        </div>
+        <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold text-white">Appeal Process</h1>
         <button type="button" onclick="switchMode('student')" class="btn-arrow-slide hero-btn-primary-gold px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-          <i data-lucide="rocket" class="w-3.5 h-3.5 text-[#008294]"></i>
           <span>Start My Appeal</span> <span class="arrow-glyph">&rarr;</span>
         </button>
       </div>
@@ -1170,15 +1070,12 @@ function renderProcessView() {
                 <span class="flow-list-dot" aria-hidden="true"></span>
                 <div class="flow-list-body">
                   <div class="flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <span class="canva-icon canva-icon-sm ${st.tone}"><i data-lucide="${st.icon}"></i></span>
-                      <span class="font-corporate-serif text-base font-semibold wits-navy-text">${escapeHtml(st.title)}</span>
-                    </div>
-                    <span class="text-xs font-semibold text-slate-500 shrink-0">${open ? 'Open' : 'Details &darr;'}</span>
+                    <span class="font-corporate-serif text-base font-semibold wits-navy-text">${escapeHtml(st.title)}</span>
+                    <span class="text-xs font-semibold text-slate-600 shrink-0">${open ? 'Open' : 'Details &darr;'}</span>
                   </div>
                   <div class="smooth-drawer ${open ? 'is-open' : ''}">
                     <div class="smooth-drawer-inner">
-                      <ul class="list-disc pl-14 pt-2.5 pb-1 space-y-1.5 text-sm text-slate-700">
+                      <ul class="list-disc pl-6 pt-2.5 pb-1 space-y-1.5 text-sm text-slate-700">
                         ${st.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}
                       </ul>
                     </div>

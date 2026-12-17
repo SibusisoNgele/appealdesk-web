@@ -165,8 +165,7 @@ function updateHeaderAccountCta() {
       btn.onclick = () => openClientPortalTab('overview');
     } else {
       btn.innerHTML = `
-        <span>${isMobile ? 'Sign In' : 'Client Sign In / Start'}</span>
-        <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+        <span>${isMobile ? 'Sign In' : 'Client Sign In / Start'} &rarr;</span>
       `;
       btn.onclick = () => {
         portalState.authTab = 'signup';
@@ -328,19 +327,11 @@ function buildMiniPdfFolioSvg(_accentColor, codeLabel) {
 function buildYocoTrustStripHtml() {
   return `
     <div class="flex flex-wrap items-center gap-2 pt-1" aria-label="Supported South African payment methods">
-      <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-[#002855] text-white font-corporate-mono text-[11px] font-bold tracking-wide">YOCO</span>
-      <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-[#1a1f71] font-bold text-[11px] tracking-wider">VISA</span>
-      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-semibold text-[11px]">
-        <span class="inline-flex -space-x-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span><span class="w-2.5 h-2.5 rounded-full bg-amber-500/90 inline-block"></span></span>
-        <span>Mastercard</span>
-      </span>
-      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold text-[11px]">
-        <span>Instant EFT (ZA)</span>
-      </span>
-      <span class="inline-flex items-center gap-1 text-[11px] text-slate-500 ml-1">
-        <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-700"></i>
-        <span>256-bit TLS Encrypted</span>
-      </span>
+      <span class="inline-flex items-center px-2.5 py-1 rounded bg-[#002855] text-white font-corporate-mono text-[11px] font-bold tracking-wide">YOCO</span>
+      <span class="inline-flex items-center px-2.5 py-1 rounded bg-[#faf8f4] border border-slate-300 text-[#1a1f71] font-bold text-[11px] tracking-wider">VISA</span>
+      <span class="inline-flex items-center px-2.5 py-1 rounded bg-[#faf8f4] border border-slate-300 text-slate-800 font-semibold text-[11px]">Mastercard</span>
+      <span class="inline-flex items-center px-2.5 py-1 rounded bg-emerald-50/90 border border-emerald-200 text-emerald-900 font-semibold text-[11px]">Instant EFT (ZA)</span>
+      <span class="text-[11px] text-slate-600 ml-1">256-bit TLS Encrypted</span>
     </div>
   `;
 }
@@ -355,17 +346,17 @@ function buildClientAuthScreenHtml() {
   const pwToggleLabel = portalState.showPassword ? 'Hide' : 'Show';
 
   const alertHtml = `
-    ${portalState.inlineError ? `<div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-sm font-medium">${escapeHtml(portalState.inlineError)}</div>` : ''}
-    ${portalState.inlineNotice ? `<div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-[#002855] text-sm font-medium">${escapeHtml(portalState.inlineNotice)}</div>` : ''}
+    ${portalState.inlineError ? `<div class="p-3.5 rounded-md bg-rose-50/90 border border-rose-200 text-rose-900 text-sm font-medium">${escapeHtml(portalState.inlineError)}</div>` : ''}
+    ${portalState.inlineNotice ? `<div class="p-3.5 rounded-md bg-sky-50/90 border border-sky-200 text-[#002855] text-sm font-medium">${escapeHtml(portalState.inlineNotice)}</div>` : ''}
   `;
 
   return `
     <div class="photo-bg-panel p-4 sm:p-8 view-animate-in" style="border-top: 3px solid #002855;">
-      <img src="assets/images/library-lawns.jpg" onerror="this.onerror=null;this.src='assets/images/great-hall-main.jpg';" alt="" aria-hidden="true" class="photo-bg-media" />
+      <img src="assets/images/great-hall-main.jpg" onerror="this.onerror=null;this.src='assets/images/library-lawns.jpg';" alt="" aria-hidden="true" class="photo-bg-media" />
       <div class="photo-bg-wash" aria-hidden="true"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
-        <!-- Left Documentary Photo Mosaic & Flowing 4-Step Rail -->
+        <!-- Left Documentary Photo Mosaic & Flowing 4-Step Storyboard Rail -->
         <div class="lg:col-span-5 space-y-3.5">
           <div class="space-y-2">
             <div class="photo-3d-frame overflow-hidden">
@@ -376,17 +367,14 @@ function buildClientAuthScreenHtml() {
                 <img src="assets/images/jacarandas.jpg" alt="Students studying together with notebooks" class="w-full h-24 object-cover object-center block transition-transform duration-500 hover:scale-[1.04]" />
               </div>
               <div class="photo-3d-frame overflow-hidden">
-                <img src="assets/images/great-hall-main.jpg" alt="Students outside university sandstone columns" class="w-full h-24 object-cover object-center block transition-transform duration-500 hover:scale-[1.04]" />
+                <img src="assets/images/library-lawns.jpg" alt="Students walking across campus lawns" class="w-full h-24 object-cover object-center block transition-transform duration-500 hover:scale-[1.04]" />
               </div>
             </div>
           </div>
 
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="rocket"></i></span>
-            <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text leading-tight">
-              Start Your Appeal
-            </h1>
-          </div>
+          <h1 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text leading-tight">
+            Start Your Appeal
+          </h1>
 
           <div id="authFlowWrap" class="flow-list-wrap">
             <div class="flow-list-rail" data-flow-rail aria-hidden="true">
@@ -396,11 +384,11 @@ function buildClientAuthScreenHtml() {
 
             <ul class="flow-list text-[13.5px] sm:text-sm text-slate-700">
               ${[
-                ['Create Account', 'Sign up in seconds with your email.', 'user-plus', 'canva-teal'],
-                ['Fill Appeal Form', 'Enter your Faculty, code & 2026 details.', 'file-pen-line', 'canva-violet'],
-                ['Choose Plan', 'Pay via Yoco or apply a hardship waiver.', 'credit-card', 'canva-amber'],
-                ['Download PDFs', 'Upload proof and get your merged pack.', 'folder-down', 'canva-mint']
-              ].map(([t, d, ic, tn], idx) => `
+                ['Create Account', 'Sign up in seconds with your email or Google.'],
+                ['Fill Appeal Form', 'Enter your Faculty, code & 2026 details.'],
+                ['Upload & Verify', 'Attach proof and check off Wits rules.'],
+                ['Choose Plan & PDF', 'Connect your Faculty advisor and download your pack.']
+              ].map(([t, d], idx) => `
                 <li
                   class="flow-list-item ${idx === 0 ? 'is-current is-passed' : ''}"
                   style="--flow-delay: ${idx * 100}ms;"
@@ -408,29 +396,25 @@ function buildClientAuthScreenHtml() {
                   onclick="if (typeof syncGenericFlowList === 'function') syncGenericFlowList('authFlowWrap', ${idx})"
                 >
                   <span class="flow-list-dot" aria-hidden="true"></span>
-                  <div class="flow-list-body flex items-center gap-2.5">
-                    <span class="canva-icon canva-icon-xs ${tn}"><i data-lucide="${ic}"></i></span>
-                    <div>
-                      <strong class="wits-navy-text">${t}:</strong> <span class="text-slate-600">${d}</span>
-                    </div>
+                  <div class="flow-list-body">
+                    <strong class="wits-navy-text">${t}:</strong> <span class="text-slate-700">${d}</span>
                   </div>
                 </li>
               `).join('')}
             </ul>
           </div>
 
-          <div class="editorial-accent-note text-xs text-slate-600 flex items-center gap-2">
-            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-700 shrink-0"></i>
+          <div class="editorial-accent-note text-xs text-slate-700 bg-[#faf8f4]/80">
             <span>POPIA compliant &middot; Confidential case records &middot; Diagnosis disclosure optional</span>
           </div>
         </div>
 
-        <!-- Right Interactive Auth Card -->
-        <div class="lg:col-span-7 bg-white rounded-md border border-slate-200 border-t-[3px] border-t-[#002855] p-4 sm:p-7 space-y-4 sm:space-y-5 view-animate-in">
-          <div class="mobile-pill-scroll no-scrollbar border-b border-slate-200 pb-3.5">
-            <button type="button" onclick="setPortalAuthTab('signup')" class="editorial-tab-btn shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 ${tab === 'signup' || tab === 'otp' ? 'is-selected' : 'is-unselected'}"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i><span>Create Account</span></button>
-            <button type="button" onclick="setPortalAuthTab('login')" class="editorial-tab-btn shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 ${tab === 'login' ? 'is-selected' : 'is-unselected'}"><i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Sign In</span></button>
-            <button type="button" onclick="setPortalAuthTab('forgot')" class="editorial-tab-btn shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 ${tab === 'forgot' || tab === 'reset' ? 'is-selected' : 'is-unselected'}"><i data-lucide="key-round" class="w-3.5 h-3.5"></i><span>Reset Password</span></button>
+        <!-- Right Interactive Auth Card (Warm Translucent Editorial Paper, Zero Stark White) -->
+        <div class="lg:col-span-7 corp-panel-top-navy p-4 sm:p-7 space-y-4 sm:space-y-5 view-animate-in">
+          <div class="mobile-pill-scroll no-scrollbar border-b border-slate-300/70 pb-3.5">
+            <button type="button" onclick="setPortalAuthTab('signup')" class="editorial-tab-btn shrink-0 whitespace-nowrap ${tab === 'signup' || tab === 'otp' ? 'is-selected' : 'is-unselected'}"><span>Create Account</span></button>
+            <button type="button" onclick="setPortalAuthTab('login')" class="editorial-tab-btn shrink-0 whitespace-nowrap ${tab === 'login' ? 'is-selected' : 'is-unselected'}"><span>Sign In</span></button>
+            <button type="button" onclick="setPortalAuthTab('forgot')" class="editorial-tab-btn shrink-0 whitespace-nowrap ${tab === 'forgot' || tab === 'reset' ? 'is-selected' : 'is-unselected'}"><span>Reset Password</span></button>
           </div>
 
           ${alertHtml}
@@ -816,12 +800,12 @@ function buildAuthenticatedClientDashboardHtml() {
   const uploadedCount = (p.files || []).length;
 
   const tabs = [
-    { id: 'overview', label: 'Overview', icon: 'layout-dashboard' },
-    { id: 'application', label: 'Appeal Form', icon: 'file-pen-line' },
-    { id: 'uploads', label: `Uploads & Checklist${uploadedCount ? ` (${uploadedCount})` : ''}`, icon: 'folder-check' },
-    { id: 'plan', label: 'Plan & Pay', icon: 'credit-card' },
-    { id: 'agent', label: 'Specialist Chat', icon: 'messages-square' },
-    { id: 'pdfs', label: 'PDFs & Emails', icon: 'folder-down' },
+    { id: 'overview', label: 'Overview' },
+    { id: 'application', label: 'Appeal Form' },
+    { id: 'uploads', label: `Uploads & Checklist${uploadedCount ? ` (${uploadedCount})` : ''}` },
+    { id: 'plan', label: 'Plan & Pay' },
+    { id: 'agent', label: 'Specialist Chat' },
+    { id: 'pdfs', label: 'PDFs & Emails' },
   ];
 
   return `
@@ -838,7 +822,7 @@ function buildAuthenticatedClientDashboardHtml() {
               <span class="font-corporate-mono font-bold px-2.5 py-0.5 rounded bg-white text-[#002855]">${escapeHtml(c.ticket_ref)}</span>
               <span class="font-semibold px-2.5 py-0.5 rounded ${c.is_paid ? 'bg-emerald-200 text-emerald-950' : 'bg-amber-200 text-amber-950'}">${escapeHtml(c.payment_status)}</span>
               <span class="font-semibold px-2.5 py-0.5 rounded bg-white/15 text-white border border-white/25">${escapeHtml(c.stage_label)}</span>
-              ${typeof buildCountdownBadgeHtml === 'function' ? buildCountdownBadgeHtml(cutoffIso, 'full') : ''}
+              ${typeof buildCountdownBadgeHtml === 'function' ? buildCountdownBadgeHtml(cutoffIso, 'full', true) : ''}
             </div>
             <h1 class="font-corporate-serif text-lg sm:text-2xl font-semibold text-white leading-snug">
               ${escapeHtml(u.full_name)} &middot; ${escapeHtml(diag.faculty_name || 'Wits Appeal')}
@@ -846,7 +830,7 @@ function buildAuthenticatedClientDashboardHtml() {
           </div>
 
           <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
-            <button type="button" onclick="refreshClientProfile()" class="hero-btn-ghost px-3.5 py-2 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center justify-center gap-1.5">
+            <button type="button" onclick="refreshClientProfile()" class="hero-btn-ghost px-3.5 py-2 text-xs sm:text-sm font-semibold text-white tap-target inline-flex items-center justify-center">
               <span>Refresh</span>
             </button>
             <button type="button" onclick="handleClientLogout()" class="hero-btn-primary-gold px-3.5 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center">
@@ -857,21 +841,21 @@ function buildAuthenticatedClientDashboardHtml() {
 
         <div class="p-4 sm:p-6 space-y-4">
           <div class="space-y-2">
-          <div class="h-1.5 w-full rounded-sm bg-slate-200 overflow-hidden">
+          <div class="h-1.5 w-full rounded-sm bg-slate-300/70 overflow-hidden">
             <div class="h-full bg-[#002855] transition-all duration-300" style="width: ${Math.max(12, Math.round(((c.stage_order || 1) / 8) * 100))}%;"></div>
           </div>
 
-          <details class="sm:hidden rounded border border-slate-200 bg-slate-50 px-3 py-2">
+          <details class="sm:hidden rounded border border-slate-300/80 bg-[#faf8f4]/80 px-3 py-2">
             <summary class="cursor-pointer flex items-center justify-between gap-2 text-xs font-semibold wits-navy-text">
               <span class="truncate">${escapeHtml(c.stage_label)}</span>
-              <span class="text-slate-500 shrink-0">Stages &darr;</span>
+              <span class="text-slate-600 shrink-0">Stages &darr;</span>
             </summary>
-            <div class="grid grid-cols-2 gap-1.5 pt-2 mt-2 border-t border-slate-200">
+            <div class="grid grid-cols-2 gap-1.5 pt-2 mt-2 border-t border-slate-300/70">
               ${stages.map(st => {
                 const done = c.stage_order > st.order;
                 const cur = c.stage_order === st.order;
                 return `
-                  <div class="p-2 rounded border text-xs font-semibold ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50 text-emerald-950 border-emerald-200' : 'bg-white text-slate-500 border-slate-200'}">
+                  <div class="p-2 rounded border text-xs font-semibold ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50/90 text-emerald-950 border-emerald-200' : 'bg-[#faf8f4]/80 text-slate-600 border-slate-300/75'}">
                     ${done ? '&#10003; ' : ''}${escapeHtml(st.label)}
                   </div>
                 `;
@@ -884,7 +868,7 @@ function buildAuthenticatedClientDashboardHtml() {
               const done = c.stage_order > st.order;
               const cur = c.stage_order === st.order;
               return `
-                <div class="p-2 rounded border text-xs font-semibold ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50 text-emerald-950 border-emerald-200' : 'bg-white text-slate-500 border-slate-200'}">
+                <div class="p-2 rounded border text-xs font-semibold ${cur ? 'bg-[#002855] text-white border-[#002855]' : done ? 'bg-emerald-50/90 text-emerald-950 border-emerald-200' : 'bg-[#faf8f4]/80 text-slate-600 border-slate-300/75'}">
                   ${done ? '&#10003; ' : ''}${escapeHtml(st.label)}
                 </div>
               `;
@@ -895,8 +879,7 @@ function buildAuthenticatedClientDashboardHtml() {
         <!-- Swipeable Mobile / Wrapped Desktop Client Portal Section Tabs -->
         <div class="mobile-pill-scroll no-scrollbar -mx-1 px-1 pt-1">
           ${tabs.map(t => `
-            <button type="button" onclick="setClientPortalTab('${t.id}')" class="editorial-tab-btn shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 ${activeTab === t.id ? 'is-selected' : 'is-unselected'}">
-              <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>
+            <button type="button" onclick="setClientPortalTab('${t.id}')" class="editorial-tab-btn shrink-0 whitespace-nowrap ${activeTab === t.id ? 'is-selected' : 'is-unselected'}">
               <span>${escapeHtml(t.label)}</span>
             </button>
           `).join('')}
@@ -941,32 +924,28 @@ function buildClientOverviewTabHtml(p) {
   return `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
       <div class="lg:col-span-8 corp-panel p-4 sm:p-6 space-y-5">
-        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="sparkles"></i></span>
-            <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Case Overview</h2>
-          </div>
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 border-b border-slate-300/70 pb-3.5">
+          <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Case Overview</h2>
           ${nextCta}
         </div>
 
-        <!-- High-Visibility Faculty Deadline Countdown Strip -->
-        <div class="p-3.5 sm:p-4 rounded-lg border border-amber-200 bg-amber-50/60 space-y-2.5">
+        <!-- Wits Blue Photo Midnight Cutoff Banner Inside Overview -->
+        <div class="photo-banner-dark p-4 space-y-2">
+          <img src="assets/images/east-campus.jpg" alt="" aria-hidden="true" class="photo-banner-img" />
+          <div class="photo-banner-scrim" aria-hidden="true"></div>
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-xs canva-coral"><i data-lucide="alarm-clock"></i></span>
-              <div class="text-xs sm:text-sm">
-                <strong class="wits-navy-text">Wits Self-Service Midnight Cutoff:</strong>
-                <span class="font-corporate-mono font-bold text-[#991b1b] ml-1">${escapeHtml(diag.cutoff || '06 January 2027 (24:00)')}</span>
-              </div>
+            <div class="text-xs sm:text-sm">
+              <strong class="text-white">Wits Self-Service Midnight Cutoff:</strong>
+              <span class="font-corporate-mono font-bold text-[#dfc182] ml-1">${escapeHtml(diag.cutoff || '06 January 2027 (24:00)')}</span>
             </div>
-            ${typeof buildCountdownBadgeHtml === 'function' ? buildCountdownBadgeHtml(cutoffIso, 'full') : ''}
+            ${typeof buildCountdownBadgeHtml === 'function' ? buildCountdownBadgeHtml(cutoffIso, 'full', true) : ''}
           </div>
-          ${typeof buildCountdownMeterHtml === 'function' ? buildCountdownMeterHtml(cutoffIso) : ''}
-          <p class="text-xs text-slate-600">Portal closes at 24:00 sharp. Upload your single merged PDF under 5 MB at least 24 hours early.</p>
+          ${typeof buildCountdownMeterHtml === 'function' ? buildCountdownMeterHtml(cutoffIso, true) : ''}
+          <p class="text-xs text-slate-200">Portal closes at 24:00 sharp. Upload your single merged PDF under 5 MB at least 24 hours early.</p>
         </div>
 
         ${c.stage === 'final_ready' ? `
-          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 space-y-2">
+          <div class="p-4 rounded-md bg-emerald-50/90 border border-emerald-300 text-emerald-950 space-y-2">
             <div class="font-semibold text-base">Your Final Appeal PDFs Are Ready!</div>
             <p class="text-sm">Download below and upload on Wits Self-Service before <strong>${escapeHtml(diag.cutoff || 'your cutoff')}</strong>.</p>
             <div class="flex flex-wrap gap-2 pt-1">
@@ -976,39 +955,30 @@ function buildClientOverviewTabHtml(p) {
           </div>
         ` : ''}
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border border-slate-200 rounded-md bg-slate-50/60 text-sm">
-          <div class="p-3.5 flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="alarm-clock"></i></span>
-            <div class="min-w-0">
-              <div class="text-xs text-slate-500">Deadline</div>
-              <div class="font-bold wits-navy-text tabular-nums truncate">${escapeHtml(diag.cutoff || '06 Jan 2027 (24:00)')}</div>
-            </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-300/70 border border-slate-300/70 rounded-md bg-[#faf8f4]/75 text-sm">
+          <div class="p-3.5 min-w-0">
+            <div class="text-xs text-slate-600">Deadline</div>
+            <div class="font-bold wits-navy-text tabular-nums truncate">${escapeHtml(diag.cutoff || '06 Jan 2027 (24:00)')}</div>
           </div>
-          <div class="p-3.5 flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="user-check"></i></span>
-            <div class="min-w-0">
-              <div class="text-xs text-slate-500">Specialist</div>
-              <div class="font-bold wits-navy-text truncate">${escapeHtml(c.assigned_agent_name || 'Pending Plan')}</div>
-            </div>
+          <div class="p-3.5 min-w-0">
+            <div class="text-xs text-slate-600">Specialist</div>
+            <div class="font-bold wits-navy-text truncate">${escapeHtml(c.assigned_agent_name || 'Pending Plan')}</div>
           </div>
-          <div class="p-3.5 flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="scan-search"></i></span>
-            <div class="min-w-0">
-              <div class="text-xs text-slate-500">Results Code</div>
-              <div class="font-corporate-mono font-bold wits-navy-text">${escapeHtml(diag.code || 'MRNM')}</div>
-            </div>
+          <div class="p-3.5 min-w-0">
+            <div class="text-xs text-slate-600">Results Code</div>
+            <div class="font-corporate-mono font-bold wits-navy-text">${escapeHtml(diag.code || 'MRNM')}</div>
           </div>
         </div>
 
         ${(Array.isArray(diag.findings) && diag.findings.length) || (Array.isArray(diag.gaps) && diag.gaps.length) ? `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div class="p-4 rounded-md bg-white border border-slate-200 border-t-2 border-t-[#166534] space-y-2">
+            <div class="p-4 rounded-md bg-[#faf8f4]/80 border border-slate-300/75 border-t-2 border-t-[#166534] space-y-2">
               <div class="font-corporate-mono font-bold text-[#166534] text-[11px] uppercase tracking-wider">Key Checks</div>
               <ul class="space-y-1.5 text-xs sm:text-[13px] text-slate-700">
-                ${(diag.findings || []).length ? diag.findings.map(f => `<li class="flex items-start gap-2"><span class="text-[#166534] font-bold">&bull;</span><span>${escapeHtml(f)}</span></li>`).join('') : '<li class="text-slate-500">Fill your appeal form to see marks checks.</li>'}
+                ${(diag.findings || []).length ? diag.findings.map(f => `<li class="flex items-start gap-2"><span class="text-[#166534] font-bold">&bull;</span><span>${escapeHtml(f)}</span></li>`).join('') : '<li class="text-slate-600">Fill your appeal form to see marks checks.</li>'}
               </ul>
             </div>
-            <div class="p-4 rounded-md bg-white border border-slate-200 border-t-2 border-t-[#991b1b] space-y-2">
+            <div class="p-4 rounded-md bg-[#faf8f4]/80 border border-slate-300/75 border-t-2 border-t-[#991b1b] space-y-2">
               <div class="font-corporate-mono font-bold text-[#991b1b] text-[11px] uppercase tracking-wider">Items to Fix</div>
               <ul class="space-y-1.5 text-xs sm:text-[13px] text-slate-700">
                 ${(diag.gaps || []).length ? diag.gaps.map(g => `<li class="flex items-start gap-2"><span class="text-[#991b1b] font-bold">&bull;</span><span>${escapeHtml(g)}</span></li>`).join('') : '<li class="text-emerald-800 font-medium">No major gaps flagged.</li>'}
@@ -1017,12 +987,12 @@ function buildClientOverviewTabHtml(p) {
           </div>
         ` : ''}
 
-        <details class="rounded-xl bg-slate-50/90 border border-slate-200/85 p-3.5">
+        <details class="rounded-md bg-[#faf8f4]/75 border border-slate-300/75 p-3.5">
           <summary class="cursor-pointer text-xs font-semibold wits-navy-text flex items-center justify-between">
             <span>Full Case Summary</span>
             <span class="text-[#0d4785]">Show &darr;</span>
           </summary>
-          <pre class="mt-3 whitespace-pre-wrap font-sans text-xs sm:text-sm text-slate-700 leading-relaxed pt-2 border-t border-slate-200/80">${escapeHtml(c.case_summary_text || diag.summary_text || '')}</pre>
+          <pre class="mt-3 whitespace-pre-wrap font-sans text-xs sm:text-sm text-slate-700 leading-relaxed pt-2 border-t border-slate-300/70">${escapeHtml(c.case_summary_text || diag.summary_text || '')}</pre>
         </details>
       </div>
 
@@ -1032,31 +1002,25 @@ function buildClientOverviewTabHtml(p) {
         </div>
 
         <div class="corp-panel p-5 space-y-3">
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="folder-heart"></i></span>
-            <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Case PDFs</h3>
-          </div>
+          <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Case PDFs</h3>
           <div class="space-y-2">
             <a href="/api/client/pdf/compiled-pack" class="w-full btn-corp-primary px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span class="inline-flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4"></i><span>Final Compiled Pack PDF</span></span><span>&darr;</span>
+              <span>Final Compiled Pack PDF</span><span>&darr;</span>
             </a>
             <a href="/api/client/pdf/appeal-letter" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span class="inline-flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4"></i><span>Appeal Letter PDF</span></span><span>&darr;</span>
+              <span>Appeal Letter PDF</span><span>&darr;</span>
             </a>
             <a href="/api/client/pdf/case-summary" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span class="inline-flex items-center gap-2"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span>Case Summary PDF</span></span><span>&darr;</span>
+              <span>Case Summary PDF</span><span>&darr;</span>
             </a>
             <a href="/api/client/pdf/receipt" class="w-full btn-corp-neutral px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between">
-              <span class="inline-flex items-center gap-2"><i data-lucide="receipt" class="w-4 h-4"></i><span>Payment Receipt PDF</span></span><span>&darr;</span>
+              <span>Payment Receipt PDF</span><span>&darr;</span>
             </a>
           </div>
         </div>
 
         <div class="corp-panel p-5 space-y-2.5">
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="bell"></i></span>
-            <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Recent Activity &amp; Updates</h3>
-          </div>
+          <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Recent Activity &amp; Updates</h3>
           <div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
             ${(p.messages || []).slice(-6).reverse().map(m => `
               <div class="text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
@@ -1079,8 +1043,7 @@ function buildClientApplicationTabHtml(p) {
 
   return `
     <form onsubmit="handleSubmitComprehensiveApp(event)" class="corp-panel p-4 sm:p-7 space-y-5">
-      <div class="flex items-center gap-2.5 border-b border-slate-200 pb-3">
-        <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="file-pen-line"></i></span>
+      <div class="border-b border-slate-300/70 pb-3">
         <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Appeal Form</h2>
       </div>
 
@@ -1264,16 +1227,11 @@ function buildClientPlanTabHtml(p) {
         ${plans.map((pl, pIdx) => {
           const isSel = chosenId === pl.id;
           const isRec = diag.recommended_tier === pl.id;
-          const planIcon = pl.id === 'tier1' ? 'clipboard-check' : pl.id === 'tier3' ? 'crown' : 'wand-sparkles';
-          const planTone = pl.id === 'tier1' ? 'canva-sky' : pl.id === 'tier3' ? 'canva-amber' : 'canva-violet';
           return `
-            <div onclick="selectPortalPlan('${pl.id}')" style="--cascade-delay: ${pIdx * 65}ms;" class="cascade-item interactive-card relative cursor-pointer rounded-md p-5 sm:p-6 transition flex flex-col justify-between bg-white ${isSel ? 'border-2 border-[#002855]' : 'border border-slate-200 hover:border-slate-400'} ${isRec ? 'border-t-[3px] border-t-[#8a6928]' : ''}">
+            <div onclick="selectPortalPlan('${pl.id}')" style="--cascade-delay: ${pIdx * 65}ms;" class="cascade-item interactive-card card-3d relative cursor-pointer rounded-md p-5 sm:p-6 transition flex flex-col justify-between ${isSel ? 'border-2 border-[#002855]' : ''} ${isRec ? 'border-t-[3px] border-t-[#8a6928]' : ''}">
               <div class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span class="canva-icon canva-icon-sm ${planTone}"><i data-lucide="${planIcon}"></i></span>
-                    <span class="font-corporate-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(pl.sla)}</span>
-                  </div>
+                  <span class="font-corporate-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200/75 text-slate-800">${escapeHtml(pl.sla)}</span>
                   ${isRec ? `<span class="font-corporate-mono text-[10.5px] font-bold uppercase text-[#8a6928]">Recommended</span>` : ''}
                 </div>
                 <h3 class="font-corporate-serif text-lg font-semibold wits-navy-text leading-snug">${escapeHtml(pl.name)}</h3>
@@ -1552,13 +1510,10 @@ function buildClientUploadsAndChecklistTabHtml(p) {
     <div class="space-y-5 sm:space-y-6">
       <!-- Top Visual Summary: Document Pack Progress, Wits Rules Progress & Cutoff Countdown -->
       <div class="corp-panel p-4 sm:p-6 space-y-4">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="folder-check"></i></span>
-            <div>
-              <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Document Uploads &amp; Wits Verification Checklist</h2>
-              <p class="text-xs text-slate-600">Upload each document into its Wits slot below and verify every committee requirement before 24:00.</p>
-            </div>
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-300/70 pb-3.5">
+          <div>
+            <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Document Uploads &amp; Wits Verification Checklist</h2>
+            <p class="text-xs text-slate-700">Upload each document into its Wits slot below and verify every committee requirement before 24:00.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             ${typeof buildCountdownBadgeHtml === 'function' ? buildCountdownBadgeHtml(cutoffIso, 'full') : ''}
@@ -1624,12 +1579,9 @@ function buildClientUploadsAndChecklistTabHtml(p) {
             ondrop="handleUploadDrop(event, 'auto', this)"
             class="upload-dropzone p-4 sm:p-5 text-center space-y-3"
           >
-            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <span class="canva-icon canva-sky"><i data-lucide="upload-cloud"></i></span>
-              <div class="sm:text-left">
-                <div class="font-corporate-serif text-base font-semibold wits-navy-text">Drag &amp; drop PDFs or clear scans here</div>
-                <p class="text-xs text-slate-600">Upload multiple files at once (PDF, JPG, PNG, DOCX up to 5 MB each). Auto-sorts into Wits slots or pick a slot below.</p>
-              </div>
+            <div class="space-y-1">
+              <div class="font-corporate-serif text-base font-semibold wits-navy-text">Drag &amp; drop PDFs or clear scans here</div>
+              <p class="text-xs text-slate-700">Upload multiple files at once (PDF, JPG, PNG, DOCX up to 5 MB each). Auto-sorts into Wits slots or pick a slot below.</p>
             </div>
 
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
@@ -1643,8 +1595,7 @@ function buildClientUploadsAndChecklistTabHtml(p) {
                 ${slots.map(s => `<option value="${s.category}" ${portalState.dropzoneCategory === s.category ? 'selected' : ''}>${escapeHtml(s.title)}</option>`).join('')}
               </select>
 
-              <label class="btn-corp-primary px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer tap-target inline-flex items-center justify-center gap-1.5">
-                <i data-lucide="folder-up" class="w-4 h-4"></i>
+              <label class="btn-corp-primary px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer tap-target inline-flex items-center justify-center">
                 <span>Browse Files</span>
                 <input
                   type="file"
@@ -1670,27 +1621,22 @@ function buildClientUploadsAndChecklistTabHtml(p) {
                   class="doc-slot-card ${isUploaded ? 'is-uploaded' : slot.required ? 'is-required' : ''} p-4 space-y-2.5"
                 >
                   <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
-                    <div class="flex items-start gap-3 min-w-0">
-                      <span class="canva-icon canva-icon-sm ${slot.tone} mt-0.5"><i data-lucide="${slot.icon}"></i></span>
-                      <div class="min-w-0 space-y-1">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <h3 class="font-corporate-serif text-sm sm:text-base font-semibold wits-navy-text leading-snug">${escapeHtml(slot.title)}</h3>
-                          <span class="text-[10.5px] font-corporate-mono font-bold px-2 py-0.5 rounded-full ${isUploaded ? 'bg-emerald-200/80 text-emerald-950' : slot.required ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600'}">
-                            ${isUploaded ? 'Uploaded &#10003;' : escapeHtml(slot.badge)}
-                          </span>
-                        </div>
-                        <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(slot.hint)}</p>
-                        ${slot.templateAction ? `
-                          <button type="button" onclick="${slot.templateAction}" class="text-xs font-semibold text-[#0d4785] hover:underline inline-flex items-center gap-1 pt-0.5">
-                            <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
-                            <span>${escapeHtml(slot.templateLabel)} &nearr;</span>
-                          </button>
-                        ` : ''}
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <h3 class="font-corporate-serif text-sm sm:text-base font-semibold wits-navy-text leading-snug">${escapeHtml(slot.title)}</h3>
+                        <span class="text-[10.5px] font-corporate-mono font-bold px-2 py-0.5 rounded ${isUploaded ? 'bg-emerald-200/80 text-emerald-950' : slot.required ? 'bg-amber-100 text-amber-900' : 'bg-slate-200/75 text-slate-700'}">
+                          ${isUploaded ? 'Uploaded &#10003;' : escapeHtml(slot.badge)}
+                        </span>
                       </div>
+                      <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(slot.hint)}</p>
+                      ${slot.templateAction ? `
+                        <button type="button" onclick="${slot.templateAction}" class="text-xs font-semibold text-[#0d4785] hover:underline inline-flex items-center gap-1 pt-0.5">
+                          <span>${escapeHtml(slot.templateLabel)} &nearr;</span>
+                        </button>
+                      ` : ''}
                     </div>
 
-                    <label class="${isUploaded ? 'btn-corp-neutral' : 'btn-corp-primary'} px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0 self-start inline-flex items-center gap-1.5">
-                      <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                    <label class="${isUploaded ? 'btn-corp-neutral' : 'btn-corp-primary'} px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0 self-start inline-flex items-center">
                       <span>${isUploaded ? 'Add / Replace' : 'Upload'}</span>
                       <input
                         type="file"
@@ -1750,15 +1696,12 @@ function buildClientUploadsAndChecklistTabHtml(p) {
 
         <!-- Right Column (5 cols): Interactive Wits University Verification Checklist -->
         <div class="lg:col-span-5 corp-panel p-4 sm:p-6 space-y-4">
-          <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
-            <div class="flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="clipboard-check"></i></span>
-              <div>
-                <h3 class="font-corporate-serif text-lg font-semibold wits-navy-text">Wits Verification Checklist</h3>
-                <p class="text-xs text-slate-500">Aligned with 2026-2027 WRC-1, WRC-2 &amp; Senate Rule G</p>
-              </div>
+          <div class="flex items-center justify-between gap-2 border-b border-slate-300/70 pb-3">
+            <div>
+              <h3 class="font-corporate-serif text-lg font-semibold wits-navy-text">Wits Verification Checklist</h3>
+              <p class="text-xs text-slate-600">Aligned with 2026-2027 WRC-1, WRC-2 &amp; Senate Rule G</p>
             </div>
-            <span class="font-corporate-mono text-xs font-bold px-2.5 py-1 rounded-full ${verifiedCount === checkItems.length ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 wits-navy-text'}">
+            <span class="font-corporate-mono text-xs font-bold px-2.5 py-1 rounded ${verifiedCount === checkItems.length ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200/75 wits-navy-text'}">
               ${verifiedCount}/${checkItems.length}
             </span>
           </div>
@@ -1852,12 +1795,8 @@ function buildClientAgentTabHtml(p) {
       <div class="lg:col-span-7 space-y-5 sm:space-y-6">
         <div class="corp-panel p-4 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5">
-              <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="folder-check"></i></span>
-              <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Uploaded Proof &amp; Specialist Requests (${files.length})</h2>
-            </div>
-            <button type="button" onclick="setClientPortalTab('uploads')" class="btn-corp-primary px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5">
-              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+            <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Uploaded Proof &amp; Specialist Requests (${files.length})</h2>
+            <button type="button" onclick="setClientPortalTab('uploads')" class="btn-corp-primary px-3.5 py-2 text-xs font-semibold inline-flex items-center">
               <span>Manage Uploads &amp; Checklist &rarr;</span>
             </button>
           </div>
@@ -1878,10 +1817,7 @@ function buildClientAgentTabHtml(p) {
 
         <!-- Follow-Up Questions Form -->
         <form onsubmit="handleSubmitClientQuestions(event)" class="corp-panel p-4 sm:p-6 space-y-4">
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="help-circle"></i></span>
-            <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Follow-Up Questions</h2>
-          </div>
+          <h2 class="font-corporate-serif text-lg font-semibold wits-navy-text">Follow-Up Questions</h2>
           <div class="space-y-3.5">
             ${questions.map((q) => `
               <div>
@@ -1903,8 +1839,7 @@ function buildClientAgentTabHtml(p) {
       <!-- Right: Direct Agent Messaging Thread -->
       <div class="lg:col-span-5 corp-panel p-4 sm:p-6 flex flex-col justify-between space-y-4">
         <div class="space-y-4">
-          <div class="border-b border-slate-200 pb-2.5 flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="messages-square"></i></span>
+          <div class="border-b border-slate-300/70 pb-2.5">
             <h3 class="font-corporate-serif text-lg font-semibold wits-navy-text">${escapeHtml(c.assigned_agent_name)}</h3>
           </div>
 
@@ -2174,32 +2109,27 @@ function buildClientPdfsAndEmailsTabHtml(p) {
   return `
     <div class="space-y-5 sm:space-y-6">
       <div class="corp-panel p-4 sm:p-6 space-y-4">
-        <div class="flex items-center gap-2.5">
-          <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="folder-down"></i></span>
-          <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Appeal PDFs</h2>
-        </div>
+        <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Appeal PDFs</h2>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           ${pdfCards.map((doc, dIdx) => {
             const accent = doc.key === 'compiled-pack' ? '#002855' : doc.key === 'appeal-letter' ? '#0d4785' : doc.key === 'case-summary' ? '#0f766e' : '#059669';
             const badge = doc.key === 'compiled-pack' ? 'PACK' : doc.key === 'appeal-letter' ? 'WRC-1' : doc.key === 'case-summary' ? 'AUDIT' : 'ZAR';
             return `
-            <div style="--cascade-delay: ${dIdx * 60}ms;" class="cascade-item interactive-card card-3d p-4 sm:p-5 ${doc.primary ? 'bg-sky-50/55 border-[#002855]' : 'bg-white'} flex flex-col justify-between gap-4">
+            <div style="--cascade-delay: ${dIdx * 60}ms;" class="cascade-item interactive-card card-3d p-4 sm:p-5 ${doc.primary ? 'border-[#002855]' : ''} flex flex-col justify-between gap-4">
               <div class="flex items-start gap-3.5 sm:gap-4">
                 ${buildMiniPdfFolioSvg(accent, badge)}
                 <div class="space-y-1.5 min-w-0">
                   <h3 class="font-corporate-serif text-base font-semibold wits-navy-text leading-snug">${escapeHtml(doc.title)}</h3>
-                  <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">${escapeHtml(doc.desc)}</p>
+                  <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">${escapeHtml(doc.desc)}</p>
                 </div>
               </div>
-              <div class="flex flex-wrap gap-2 pl-0 sm:pl-16">
-                <a href="/api/client/pdf/${doc.key}" class="${doc.primary ? 'btn-corp-primary' : 'btn-corp-secondary'} flex-1 sm:flex-initial justify-center px-4 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center gap-1.5">
-                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                  <span>Download PDF</span>
+              <div class="flex flex-wrap gap-2 pl-0 sm:pl-14">
+                <a href="/api/client/pdf/${doc.key}" class="${doc.primary ? 'btn-corp-primary' : 'btn-corp-secondary'} flex-1 sm:flex-initial justify-center px-4 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center">
+                  <span>Download PDF &darr;</span>
                 </a>
-                <a href="/api/client/pdf/${doc.key}?inline=1" target="_blank" rel="noopener noreferrer" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center gap-1">
-                  <span>Preview</span>
-                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                <a href="/api/client/pdf/${doc.key}?inline=1" target="_blank" rel="noopener noreferrer" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold tap-target inline-flex items-center justify-center">
+                  <span>Preview &nearr;</span>
                 </a>
               </div>
             </div>
@@ -2207,18 +2137,15 @@ function buildClientPdfsAndEmailsTabHtml(p) {
         </div>
 
         ${c.compiled_instructions_text ? `
-          <div class="pt-4 border-t border-slate-200 space-y-2">
+          <div class="pt-4 border-t border-slate-300/70 space-y-2">
             <h3 class="font-corporate-serif text-base font-semibold wits-navy-text">Submission Instructions: How to Send Your Documents</h3>
-            <pre class="whitespace-pre-wrap font-sans text-xs sm:text-sm text-slate-700 leading-relaxed bg-amber-50/50 border border-amber-200 rounded-xl p-3.5 sm:p-4">${escapeHtml(c.compiled_instructions_text)}</pre>
+            <pre class="whitespace-pre-wrap font-sans text-xs sm:text-sm text-slate-700 leading-relaxed bg-[#faf8f4]/80 border border-slate-300/80 rounded-md p-3.5 sm:p-4">${escapeHtml(c.compiled_instructions_text)}</pre>
           </div>
         ` : ''}
       </div>
 
       <div class="corp-panel p-4 sm:p-6 space-y-3">
-        <div class="flex items-center gap-2.5">
-          <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="mail-check"></i></span>
-          <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Emails (${emails.length})</h2>
-        </div>
+        <h2 class="font-corporate-serif text-xl font-semibold wits-navy-text">Emails (${emails.length})</h2>
         <div class="divide-y divide-slate-200">
           ${emails.map(em => {
             const sentOk = ['sent_gmail', 'sent_smtp', 'sent_resend'].includes(em.delivery_status);

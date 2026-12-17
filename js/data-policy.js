@@ -18,10 +18,8 @@ const REAL_WITS_PHOTOS = {
 const FACULTIES = {
   Science: {
     shortCode: 'SCI',
-    icon: 'flask-conical',
-    canvaTone: 'canva-teal',
-    photo: "https://images.unsplash.com/photo-1606761568499-6d2451b23c66?auto=format&fit=crop&w=900&q=80",
-    photoFallback: "assets/images/east-campus.jpg",
+    photo: "assets/images/east-campus.jpg",
+    photoFallback: "assets/images/great-hall-main.jpg",
     campusLocation: 'East Campus (Oppenheimer & Math Sciences)',
     name: 'Faculty of Science',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/Sci_eBook.pdf',
@@ -32,9 +30,7 @@ const FACULTIES = {
   },
   CLM: {
     shortCode: 'CLM',
-    icon: 'scale',
-    canvaTone: 'canva-amber',
-    photo: "https://images.unsplash.com/photo-1741699428083-ddb73b95d1b6?auto=format&fit=crop&w=900&q=80",
+    photo: "assets/images/great-hall-main.jpg",
     photoFallback: "assets/images/east-campus.jpg",
     campusLocation: 'West Campus (Commerce, Law & FNB)',
     name: 'Commerce, Law & Management (CLM)',
@@ -46,8 +42,6 @@ const FACULTIES = {
   },
   Humanities: {
     shortCode: 'HUM',
-    icon: 'palette',
-    canvaTone: 'canva-violet',
     photo: "assets/images/library-lawns.jpg",
     photoFallback: "assets/images/great-hall-main.jpg",
     campusLocation: 'East Campus & Parktown Education',
@@ -60,8 +54,6 @@ const FACULTIES = {
   },
   EBE: {
     shortCode: 'EBE',
-    icon: 'compass',
-    canvaTone: 'canva-sky',
     photo: "assets/images/jacarandas.jpg",
     photoFallback: "assets/images/east-campus.jpg",
     campusLocation: 'East Campus (Engineering & Built Env.)',
@@ -74,10 +66,8 @@ const FACULTIES = {
   },
   HealthSciences: {
     shortCode: 'HSC',
-    icon: 'heart-pulse',
-    canvaTone: 'canva-coral',
-    photo: "https://images.unsplash.com/photo-1516321165247-4aa89a48be28?auto=format&fit=crop&w=900&q=80",
-    photoFallback: "assets/images/great-hall-main.jpg",
+    photo: "assets/images/east-campus.jpg",
+    photoFallback: "assets/images/library-lawns.jpg",
     campusLocation: 'Parktown Health Sciences Campus',
     name: 'Faculty of Health Sciences',
     handbookUrl: 'https://www.wits.ac.za/media/wits-university/students/academic-matters/documents/HSCi_eBook.pdf',

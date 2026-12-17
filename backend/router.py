@@ -51,7 +51,7 @@ from backend.mailer import (
     send_payment_confirmed_email,
     send_welcome_email,
 )
-from backend.payments import create_yoco_checkout, verify_yoco_webhook_signature
+from backend.payments import create_yoco_checkout, fetch_yoco_checkout_status, verify_yoco_webhook_signature
 from backend.pdf_generator import generate_case_pdf
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB per uploaded document
@@ -730,6 +730,11 @@ def handle_api_request(handler, method: str) -> None:
                     db.execute("UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?", (now, user["id"]))
                     user["email_verified"] = 1
                 case_row = _ensure_case_for_client(db, user)
+                if case_row.get("payment_status") == "Pending Yoco" and case_row.get("yoco_checkout_id"):
+                    chk = fetch_yoco_checkout_status(case_row["yoco_checkout_id"])
+                    if chk.get("completed"):
+                        _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
+                        case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                 bundle = _serialize_case_bundle(db, user, case_row)
 
             token = create_session_token(user["id"], user["email"], "client")
@@ -746,6 +751,11 @@ def handle_api_request(handler, method: str) -> None:
                 if not user:
                     return _send_json(handler, 200, {"ok": True, "authenticated": False, "profile": None})
                 case_row = _ensure_case_for_client(db, user)
+                if case_row.get("payment_status") == "Pending Yoco" and case_row.get("yoco_checkout_id"):
+                    chk = fetch_yoco_checkout_status(case_row["yoco_checkout_id"])
+                    if chk.get("completed"):
+                        _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
+                        case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                 bundle = _serialize_case_bundle(db, user, case_row)
             return _send_json(handler, 200, {"ok": True, "authenticated": True, "profile": bundle})
 
@@ -843,6 +853,11 @@ def handle_api_request(handler, method: str) -> None:
                 case_row = _ensure_case_for_client(db, user)
 
                 if method == "GET" and path == "/api/client/profile":
+                    if case_row.get("payment_status") == "Pending Yoco" and case_row.get("yoco_checkout_id"):
+                        chk = fetch_yoco_checkout_status(case_row["yoco_checkout_id"])
+                        if chk.get("completed"):
+                            _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
+                            case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                     return _send_json(handler, 200, {"ok": True, "profile": _serialize_case_bundle(db, user, case_row)})
 
                 if method == "POST" and path == "/api/client/application":
@@ -1022,7 +1037,17 @@ def handle_api_request(handler, method: str) -> None:
                     if not is_return or not checkout_id:
                         return _send_json(handler, 403, {"ok": False, "error": "Payments are confirmed automatically upon completing Yoco checkout."})
                     if case_row.get("payment_status") not in ("Paid", "Waiver Applied"):
-                        _complete_payment_and_connect_agent(db, user, case_row, checkout_id, "Paid", origin)
+                        chk = fetch_yoco_checkout_status(checkout_id)
+                        if not chk.get("completed"):
+                            return _send_json(
+                                handler,
+                                402,
+                                {
+                                    "ok": False,
+                                    "error": "Yoco payment is not marked completed yet. Please finish payment on Yoco or refresh your profile in a moment.",
+                                },
+                            )
+                        _complete_payment_and_connect_agent(db, user, case_row, chk["payment_id"], "Paid", origin)
                     case_row = db.fetchone("SELECT * FROM cases WHERE id = ?", (case_row["id"],))
                     return _send_json(
                         handler,

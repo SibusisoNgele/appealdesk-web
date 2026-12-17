@@ -197,10 +197,9 @@ function renderAdminApp() {
   }
 
   headerActions.innerHTML = `
-    <span class="text-xs sm:text-sm text-slate-600 hidden md:inline">${esc(adminState.admin?.email || '')}</span>
-    <button type="button" onclick="${adminState.selectedCaseId ? `openClientProfile(${adminState.selectedCaseId})` : 'loadAdminClients()'}" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5">
-      <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-      <span>Refresh</span>
+    <span class="text-xs sm:text-sm text-slate-700 hidden md:inline">${esc(adminState.admin?.email || '')}</span>
+    <button type="button" onclick="${adminState.selectedCaseId ? `openClientProfile(${adminState.selectedCaseId})` : 'loadAdminClients()'}" class="btn-corp-neutral px-3.5 py-2 text-xs sm:text-sm font-semibold">
+      Refresh
     </button>
     <button type="button" onclick="handleAdminLogout()" class="btn-corp-secondary px-3.5 py-2 text-xs sm:text-sm font-semibold">Sign Out</button>
   `;
@@ -266,14 +265,13 @@ function animateAdminKpis() {
 function buildAdminLoginHtml() {
   return `
     <div class="max-w-md mx-auto mt-6 sm:mt-10 view-animate-in corp-panel overflow-hidden">
-      <div class="photo-banner-dark rounded-none border-0 px-5 sm:px-6 py-6 flex items-center gap-3">
+      <div class="photo-banner-dark rounded-none border-0 px-5 sm:px-6 py-6">
         <img src="assets/images/great-hall-main.jpg" alt="University campus columns" class="photo-banner-img" />
         <div class="photo-banner-scrim" aria-hidden="true"></div>
-        <span class="canva-icon canva-dark-teal"><i data-lucide="shield-check"></i></span>
         <h1 class="font-corporate-serif text-2xl font-semibold text-white">Admin Sign In</h1>
       </div>
 
-      <div class="p-5 sm:p-6 space-y-4 bg-white">
+      <div class="p-5 sm:p-6 space-y-4">
         ${adminState.error ? `<div class="p-3.5 rounded-md bg-rose-50 border border-rose-200 text-rose-900 text-sm">${esc(adminState.error)}</div>` : ''}
 
         <form onsubmit="handleAdminLogin(event)" class="space-y-4">
@@ -314,12 +312,9 @@ function buildAdminDashboardHtml() {
       <div class="photo-banner-dark px-5 sm:px-7 py-5 flex flex-wrap items-center justify-between gap-3">
         <img src="assets/images/library-lawns.jpg" onerror="this.onerror=null;this.src='assets/images/great-hall-main.jpg';" alt="University campus lawns" class="photo-banner-img" />
         <div class="photo-banner-scrim" aria-hidden="true"></div>
-        <div class="flex items-center gap-3">
-          <span class="canva-icon canva-dark-teal"><i data-lucide="shield-check"></i></span>
-          <div>
-            <h1 class="font-corporate-serif text-lg sm:text-xl font-semibold text-white">Specialist &amp; Admin Case Console</h1>
-            <p class="text-xs text-slate-200">Review appeals, send checklists, and publish final PDF packs.</p>
-          </div>
+        <div>
+          <h1 class="font-corporate-serif text-lg sm:text-xl font-semibold text-white">Specialist &amp; Admin Case Console</h1>
+          <p class="text-xs text-slate-200">Review appeals, send checklists, and publish final PDF packs.</p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
           <span class="px-2.5 py-1 rounded-full ${cfg.databaseMode === 'postgres' ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/40' : 'bg-amber-400/20 text-amber-100 border border-amber-300/40'}">
@@ -347,13 +342,10 @@ function buildAdminDashboardHtml() {
       ` : ''}
 
       <!-- Live Outbound Email Verification Strip -->
-      <form onsubmit="handleAdminSendTestEmail(event)" class="corp-panel p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
-        <div class="flex items-center gap-2.5 text-xs sm:text-sm">
-          <span class="canva-icon canva-icon-xs ${cfg.mailConfigured ? 'canva-mint' : 'canva-amber'}"><i data-lucide="mail-check"></i></span>
-          <div>
-            <strong class="wits-navy-text">Outbound Email:</strong>
-            <span class="text-slate-600">${cfg.mailConfigured ? `Active (${esc(cfg.mailFrom || 'SMTP')})` : 'Not configured yet'}</span>
-          </div>
+      <form onsubmit="handleAdminSendTestEmail(event)" class="corp-panel p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="text-xs sm:text-sm">
+          <strong class="wits-navy-text">Outbound Email:</strong>
+          <span class="text-slate-700"> ${cfg.mailConfigured ? `Active (${esc(cfg.mailFrom || 'SMTP')})` : 'Not configured yet'}</span>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
           <input id="inpAdminTestEmail" type="email" required value="" placeholder="Enter recipient email to test..." class="corp-input px-3 py-1.5 text-xs sm:text-sm rounded flex-1 sm:w-64" />

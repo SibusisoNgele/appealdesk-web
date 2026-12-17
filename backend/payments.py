@@ -72,6 +72,38 @@ def create_yoco_checkout(
         raise RuntimeError(f"Unable to reach Yoco Checkout API: {e}") from e
 
 
+def fetch_yoco_checkout_status(checkout_id: str) -> dict:
+    """Verify live checkout completion directly against GET https://payments.yoco.com/api/checkouts/{id}."""
+    cfg = get_yoco_config()
+    clean_id = (checkout_id or "").strip()
+    if not cfg["configured"] or not clean_id:
+        return {"ok": False, "completed": False, "status": "unconfigured", "payment_id": ""}
+
+    req = urllib.request.Request(
+        f"{YOCO_CHECKOUTS_URL}/{clean_id}",
+        headers={
+            "Authorization": f"Bearer {cfg['secret_key']}",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            status = str(data.get("status") or "").lower()
+            payment_id = str(data.get("paymentId") or "").strip()
+            completed = (status in ("completed", "succeeded", "paid")) or bool(payment_id)
+            return {
+                "ok": True,
+                "completed": completed,
+                "status": status,
+                "payment_id": payment_id or clean_id,
+                "raw": data,
+            }
+    except Exception as exc:
+        return {"ok": False, "completed": False, "status": "error", "payment_id": "", "error": str(exc)}
+
+
 def verify_yoco_webhook_signature(
     raw_body: bytes,
     webhook_id: str,

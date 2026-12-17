@@ -31,7 +31,7 @@ body {
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.6;
-  background-color: #f5f7f9;
+  background-color: #eae6df;
   color: #1e293b;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -39,12 +39,12 @@ body {
 
 .soothing-site-bg {
   position: relative;
-  background-color: #f3f6fa;
+  background-color: #eae6df;
   background-image:
-    linear-gradient(180deg, rgba(244, 247, 251, 0.90) 0%, rgba(247, 249, 252, 0.87) 50%, rgba(242, 246, 250, 0.91) 100%),
-    url("../assets/images/library-lawns.jpg");
+    linear-gradient(180deg, rgba(244, 241, 235, 0.78) 0%, rgba(241, 244, 248, 0.74) 50%, rgba(238, 235, 228, 0.80) 100%),
+    url("../assets/images/great-hall-main.jpg");
   background-size: cover;
-  background-position: center top;
+  background-position: center 28%;
   background-attachment: fixed;
 }
 
@@ -119,26 +119,28 @@ h4,
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    90deg,
-    rgba(7, 20, 38, 0.92) 0%,
-    rgba(9, 25, 48, 0.84) 46%,
-    rgba(11, 28, 52, 0.62) 100%
+    95deg,
+    rgba(6, 19, 37, 0.88) 0%,
+    rgba(8, 25, 48, 0.74) 48%,
+    rgba(7, 22, 43, 0.54) 100%
   );
 }
 
 .hero-glass-callout {
   position: relative;
-  background: #ffffff;
-  color: #1e293b;
-  border: 1px solid #cbd5e1;
-  border-top: 3px solid #9a7832;
+  background: rgba(6, 21, 42, 0.52);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-top: 2.5px solid #dfc182;
   border-radius: 6px;
-  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 16px 34px -14px rgba(0, 0, 0, 0.45);
 }
 
 .hero-glass-subcard {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 6px;
 }
 
@@ -194,41 +196,50 @@ h4,
 }
 
 /* =========================================================================
-   CLEAN EDITORIAL PAPER PANELS (FLAT, CRISP HAIRLINES, NO TOY SHADOWS)
+   AUTHENTIC TRANSLUCENT PAPER PANELS (NO STARK WHITE BLOCKS)
    ========================================================================= */
 .corp-panel {
-  background: #ffffff;
-  border: 1px solid #dce2ea;
+  background: rgba(250, 248, 244, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(186, 196, 209, 0.72);
   border-radius: 8px;
   box-shadow: var(--card-3d-shadow);
 }
 
 .corp-panel-top-navy {
-  background: #ffffff;
-  border: 1px solid #dce2ea;
+  background: rgba(250, 248, 244, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(186, 196, 209, 0.72);
   border-top: 3px solid #002855;
   border-radius: 8px;
   box-shadow: var(--card-3d-shadow);
 }
 
 .corp-panel-top-gold {
-  background: #ffffff;
-  border: 1px solid #dce2ea;
+  background: rgba(250, 248, 244, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(186, 196, 209, 0.72);
   border-top: 3px solid #9a7832;
   border-radius: 8px;
   box-shadow: var(--card-3d-shadow);
 }
 
 .card-3d {
-  background: #ffffff;
-  border: 1px solid #dce2ea;
+  background: rgba(251, 249, 245, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(186, 196, 209, 0.72);
   border-radius: 8px;
   box-shadow: var(--card-3d-shadow);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .card-3d:hover {
-  border-color: #b6c4d4;
+  background: rgba(253, 252, 249, 0.90);
+  border-color: #9fb0c4;
   box-shadow: var(--card-3d-shadow-hover);
 }
 
@@ -338,11 +349,13 @@ h4,
   position: relative;
   border-radius: 8px;
   overflow: hidden;
-  background: #ffffff;
-  border: 1px solid #dce2ea;
+  background: rgba(250, 248, 244, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(182, 194, 208, 0.78);
   border-top-width: 3px;
   box-shadow: var(--card-3d-shadow);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .faculty-desk-card:hover {
@@ -487,7 +500,7 @@ h4,
   width: 100%;
   min-width: 780px;
   border-collapse: collapse;
-  background-color: #ffffff;
+  background-color: rgba(251, 249, 245, 0.86);
 }
 
 .wrc-matrix-table thead th {
@@ -720,22 +733,26 @@ h4,
 
 /* Infographic Schematic Surfaces */
 .infographic-canvas {
-  background-color: #f8fafc;
-  border: 1px solid #dce2ea;
+  background-color: rgba(248, 246, 241, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(186, 196, 209, 0.72);
   border-radius: 8px;
 }
 
 .infographic-dark-canvas {
-  background-color: #002855;
-  border: 1px solid #001f42;
+  background-color: rgba(0, 40, 85, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
 }
 
 /* Admin & Portal KPI Stat Cards */
 .kpi-stat-card {
   position: relative;
-  background: #ffffff;
-  border: 1px solid #dce2ea;
+  background: rgba(250, 248, 244, 0.84);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(186, 196, 209, 0.72);
   border-radius: 8px;
   padding: 16px 18px;
 }
@@ -797,69 +814,44 @@ h4,
   z-index: 45;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  align-items: end;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border-top: 1px solid rgba(196, 213, 232, 0.95);
-  box-shadow: 0 -8px 24px -10px rgba(0, 40, 85, 0.16);
+  align-items: center;
+  background: rgba(250, 248, 244, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(176, 188, 203, 0.85);
+  box-shadow: 0 -8px 24px -12px rgba(0, 40, 85, 0.16);
   padding: 6px 6px max(8px, env(safe-area-inset-bottom)) 6px;
 }
 
 .mobile-bottom-tab {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 5px 2px 3px 2px;
-  font-size: 10.5px;
+  min-height: 38px;
+  padding: 6px 4px;
+  font-size: 12px;
   font-weight: 600;
-  color: #64748b;
-  border-radius: 10px;
-  transition: color 0.18s ease, transform 0.15s ease;
-}
-
-.mobile-bottom-tab:active {
-  transform: scale(0.94);
+  color: #475569;
+  border-radius: 6px;
+  transition: color 0.18s ease, background-color 0.18s ease;
 }
 
 .mobile-bottom-tab.is-active {
   color: #002855;
   font-weight: 700;
+  background-color: rgba(0, 40, 85, 0.08);
 }
 
-.mobile-bottom-tab.is-active:not(.mobile-bottom-tab-cta)::before {
-  content: "";
-  position: absolute;
-  top: -6px;
-  width: 24px;
-  height: 3px;
-  border-radius: 0 0 4px 4px;
-  background: #002855;
-}
-
-.mobile-bottom-tab-cta {
-  margin-top: -16px;
-}
-
-.mobile-bottom-cta-pill {
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
+.mobile-bottom-tab-primary {
   background-color: #002855;
-  color: #ffffff;
-  border: 2px solid #ffffff;
-  box-shadow: 0 4px 10px rgba(0, 40, 85, 0.24);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  color: #ffffff !important;
+  font-weight: 700;
 }
 
-.mobile-bottom-tab-cta.is-active .mobile-bottom-cta-pill {
+.mobile-bottom-tab-primary.is-active {
   background-color: #9a7832;
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
 .mobile-drawer {
@@ -1160,9 +1152,9 @@ h4,
 /* 7. Interactive 6-into-1 PDF Conveyor Tiles & Animated Stack */
 .pdf-conveyor-tile {
   position: relative;
-  background: #ffffff;
-  border: 1px solid #dce2ea;
-  border-top: 2.5px solid #cbd5e1;
+  background: rgba(251, 249, 245, 0.82);
+  border: 1px solid rgba(186, 196, 209, 0.78);
+  border-top: 2.5px solid #b8c4d2;
   border-radius: 6px;
   padding: 11px 12px;
   cursor: pointer;
@@ -1178,7 +1170,7 @@ h4,
   transform: translateY(-3px);
   border-color: #002855;
   border-top-color: #002855;
-  background-color: #f8fafc;
+  background-color: rgba(253, 252, 249, 0.94);
   box-shadow: 0 8px 18px -10px rgba(0, 40, 85, 0.22);
 }
 
@@ -1366,147 +1358,22 @@ h4,
 }
 
 /* =========================================================================
-   12. CANVA-INSPIRED PLAYFUL DUOTONE SQUIRCLE ICON SYSTEM
+   12. ICON BADGES DISABLED (PURE EDITORIAL TYPOGRAPHY, ZERO AI ICONS)
    ========================================================================= */
 .canva-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  flex-shrink: 0;
-  position: relative;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 2px 6px -2px rgba(15, 23, 42, 0.08);
-  transition:
-    transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.25s ease;
-}
-
-.canva-icon-xs {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-}
-
-.canva-icon-sm {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-}
-
-.canva-icon-lg {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-}
-
-.canva-icon svg {
-  width: 54%;
-  height: 54%;
-  stroke-width: 2.2;
-  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.canva-icon-xs svg {
-  width: 58%;
-  height: 58%;
-  stroke-width: 2.25;
-}
-
-/* True two-tone interior tint on closed geometric shapes only */
-.canva-icon svg circle,
-.canva-icon svg rect,
-.canva-icon svg polygon,
-.canva-icon svg ellipse {
-  fill: currentColor;
-  fill-opacity: 0.18;
-}
-
-/* Vibrant Canva Colorways */
-.canva-teal {
-  background: linear-gradient(135deg, #dcfafe 0%, #cffafe 100%);
-  color: #008294;
-  border: 1px solid #a5f3fc;
-}
-
-.canva-violet {
-  background: linear-gradient(135deg, #f3e8ff 0%, #ede9fe 100%);
-  color: #6d28d9;
-  border: 1px solid #ddd6fe;
-}
-
-.canva-sky {
-  background: linear-gradient(135deg, #e0f2fe 0%, #dbeafe 100%);
-  color: #0369a1;
-  border: 1px solid #bae6fd;
-}
-
-.canva-mint {
-  background: linear-gradient(135deg, #d1fae5 0%, #dcfce7 100%);
-  color: #047857;
-  border: 1px solid #a7f3d0;
-}
-
-.canva-amber {
-  background: linear-gradient(135deg, #fef3c7 0%, #ffedd5 100%);
-  color: #b45309;
-  border: 1px solid #fde68a;
-}
-
-.canva-coral {
-  background: linear-gradient(135deg, #ffe4e6 0%, #fce7f3 100%);
-  color: #be123c;
-  border: 1px solid #fecdd3;
-}
-
-.canva-navy {
-  background: linear-gradient(135deg, #e8eef7 0%, #dbe7f6 100%);
-  color: #002855;
-  border: 1px solid #bfd2eb;
-}
-
-/* Translucent Canva Badges for Dark Hero / Navy Surfaces */
-.canva-dark-teal {
-  background: rgba(34, 211, 238, 0.16);
-  color: #67e8f9;
-  border: 1px solid rgba(103, 232, 249, 0.34);
-  box-shadow: none;
-}
-
-.canva-dark-violet {
-  background: rgba(196, 181, 253, 0.18);
-  color: #ddd6fe;
-  border: 1px solid rgba(221, 214, 254, 0.34);
-  box-shadow: none;
-}
-
-.canva-dark-amber {
-  background: rgba(251, 191, 36, 0.16);
-  color: #fcd34d;
-  border: 1px solid rgba(252, 211, 77, 0.34);
-  box-shadow: none;
-}
-
-.canva-dark-mint {
-  background: rgba(52, 211, 153, 0.16);
-  color: #6ee7b7;
-  border: 1px solid rgba(110, 231, 183, 0.34);
-  box-shadow: none;
+  display: none !important;
 }
 
 /* =========================================================================
-   13. ATMOSPHERIC BACKGROUND PHOTOGRAPHY PANELS & BANNERS
+   13. AUTHENTIC CAMPUS PHOTOGRAPHY BACKDROPS & WITS BLUE SECTIONS
    ========================================================================= */
 .photo-bg-panel {
   position: relative;
   overflow: hidden;
   border-radius: 10px;
-  border: 1px solid #d5dfe9;
-  background-color: #ffffff;
-  box-shadow: var(--card-3d-shadow);
+  border: 1px solid rgba(176, 188, 203, 0.78);
+  background-color: #edeae3;
+  box-shadow: 0 10px 26px -14px rgba(15, 23, 42, 0.16);
 }
 
 .photo-bg-panel > .photo-bg-media {
@@ -1516,15 +1383,15 @@ h4,
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0.16;
-  filter: saturate(0.95) contrast(1.03);
+  opacity: 0.30;
+  filter: saturate(0.92) contrast(1.03);
   pointer-events: none;
   z-index: 0;
   transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .photo-bg-panel:hover > .photo-bg-media {
-  transform: scale(1.025);
+  transform: scale(1.02);
 }
 
 .photo-bg-panel > .photo-bg-wash {
@@ -1532,9 +1399,9 @@ h4,
   inset: 0;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.93) 0%,
-    rgba(255, 255, 255, 0.86) 55%,
-    rgba(248, 250, 252, 0.78) 100%
+    rgba(249, 247, 242, 0.82) 0%,
+    rgba(246, 244, 238, 0.74) 52%,
+    rgba(239, 243, 248, 0.68) 100%
   );
   pointer-events: none;
   z-index: 0;
@@ -1545,56 +1412,102 @@ h4,
   z-index: 1;
 }
 
-/* Dark Navy Scrimmed Campus Photo Banner (Page Headers & Mid-Page Callouts) */
-.photo-banner-dark {
+/* Deep Wits Navy Scrimmed Campus Photo Template (Banners & Full Storyboard Chapters) */
+.photo-banner-dark,
+.photo-section-blue {
   position: relative;
   overflow: hidden;
   border-radius: 10px;
-  background-color: #07192e;
+  background-color: #06182d;
   color: #ffffff;
-  border: 1px solid rgba(0, 40, 85, 0.25);
-  box-shadow: 0 10px 24px -12px rgba(0, 28, 61, 0.35);
+  border: 1px solid rgba(148, 179, 214, 0.24);
+  box-shadow: 0 14px 30px -14px rgba(0, 24, 54, 0.42);
 }
 
-.photo-banner-dark > .photo-banner-img {
+.photo-banner-dark > .photo-banner-img,
+.photo-section-blue > .photo-banner-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 40%;
-  filter: saturate(0.95) contrast(1.04);
+  object-position: center 38%;
+  opacity: 0.44;
+  filter: saturate(0.92) contrast(1.05);
   pointer-events: none;
   z-index: 0;
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.photo-banner-dark:hover > .photo-banner-img {
-  transform: scale(1.03);
+.photo-banner-dark:hover > .photo-banner-img,
+.photo-section-blue:hover > .photo-banner-img {
+  transform: scale(1.022);
 }
 
-.photo-banner-dark > .photo-banner-scrim {
+.photo-banner-dark > .photo-banner-scrim,
+.photo-section-blue > .photo-banner-scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    95deg,
-    rgba(6, 20, 39, 0.90) 0%,
-    rgba(0, 40, 85, 0.80) 52%,
-    rgba(8, 28, 54, 0.56) 100%
+    102deg,
+    rgba(5, 20, 40, 0.88) 0%,
+    rgba(0, 40, 85, 0.78) 54%,
+    rgba(7, 27, 52, 0.64) 100%
   );
   pointer-events: none;
   z-index: 0;
 }
 
-.photo-banner-dark > *:not(.photo-banner-img):not(.photo-banner-scrim) {
+.photo-banner-dark > *:not(.photo-banner-img):not(.photo-banner-scrim),
+.photo-section-blue > *:not(.photo-banner-img):not(.photo-banner-scrim) {
   position: relative;
   z-index: 1;
+}
+
+/* Translucent Glass Inner Surfaces Inside Wits Blue Photo Sections */
+.blue-glass-panel {
+  background: rgba(6, 21, 42, 0.46);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+}
+
+.blue-glass-card {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.24s ease;
+}
+
+.blue-glass-card:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(223, 193, 130, 0.55);
+}
+
+.glide-list-dark .glide-highlight-pill {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-left: 2.5px solid #dfc182;
+}
+
+/* Storyboard Chapter Index Label */
+.storyboard-chapter-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 /* Faculty Desk Card Top Photo Strip */
 .faculty-photo-header {
   position: relative;
-  height: 124px;
+  height: 132px;
   overflow: hidden;
   background-color: #0b2240;
 }
@@ -1608,7 +1521,7 @@ h4,
 }
 
 .faculty-desk-card:hover .faculty-photo-header img {
-  transform: scale(1.06);
+  transform: scale(1.05);
 }
 
 .faculty-photo-scrim {
@@ -1616,18 +1529,18 @@ h4,
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(7, 21, 40, 0.18) 0%,
-    rgba(7, 21, 40, 0.78) 100%
+    rgba(7, 21, 40, 0.22) 0%,
+    rgba(6, 20, 39, 0.82) 100%
   );
 }
 
-/* Footer Subtle Sandstone Campus Backdrop */
+/* Footer Visible Great Hall Sandstone Campus Backdrop (Warm Translucent Stone Wash) */
 .footer-photo-surface {
   position: relative;
   overflow: hidden;
-  background-color: #ffffff;
+  background-color: #ebe7df;
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.93) 0%, rgba(248, 250, 252, 0.89) 100%),
+    linear-gradient(180deg, rgba(246, 243, 237, 0.80) 0%, rgba(238, 242, 247, 0.76) 100%),
     url("../assets/images/great-hall-main.jpg");
   background-size: cover;
   background-position: center 45%;
@@ -1639,199 +1552,116 @@ h4,
   }
 }
 
-/* Joyful Canva Spring Pop & Wiggle on Hover / Active States */
-button:hover .canva-icon,
-a:hover .canva-icon,
-.interactive-card:hover .canva-icon,
-.faculty-desk-card:hover .canva-icon,
-.kpi-stat-card:hover .canva-icon,
-.glide-row:hover .canva-icon,
-.glide-row.is-gliding .canva-icon,
-.pdf-conveyor-tile:hover .canva-icon,
-.pdf-conveyor-tile.is-active .canva-icon,
-.flow-list-item:hover .canva-icon,
-.flow-list-item.is-current .canva-icon {
-  transform: scale(1.11) rotate(-5deg);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 6px 14px -4px rgba(15, 23, 42, 0.16);
-}
-
 /* =========================================================================
-   14. LIVE DEADLINE COUNTDOWN VISUAL INDICATORS, UPLOAD DROPZONE & WITS CHECKLIST
+   14. UNDERSTATED EDITORIAL COUNTDOWN TAGS, UPLOAD DROPZONE & WITS CHECKLIST
    ========================================================================= */
-@keyframes urgencyBeaconPulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 currentColor;
-    opacity: 1;
-  }
-  55% {
-    transform: scale(1.18);
-    box-shadow: 0 0 0 5px transparent;
-    opacity: 0.88;
-  }
-}
-
 .urgency-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.urgency-dot-critical {
-  background-color: #e11d48;
-  color: rgba(225, 29, 72, 0.42);
-  animation: urgencyBeaconPulse 1.5s infinite ease-out;
-}
-
-.urgency-dot-soon {
-  background-color: #f59e0b;
-  color: rgba(245, 158, 11, 0.40);
-  animation: urgencyBeaconPulse 2.1s infinite ease-out;
-}
-
-.urgency-dot-open {
-  background-color: #0d9488;
-  color: rgba(13, 148, 136, 0.28);
-}
-
-.urgency-dot-closed {
-  background-color: #64748b;
+  display: none;
 }
 
 .countdown-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 4px;
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  background-color: rgba(0, 40, 85, 0.09);
+  color: #002855;
+  border: 1px solid rgba(0, 40, 85, 0.22);
 }
 
-.countdown-badge-critical {
-  background-color: #ffe4e6;
-  color: #9f1239;
-  border: 1px solid #fda4af;
-}
-
-.countdown-badge-soon {
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-}
-
-.countdown-badge-open {
-  background-color: #ccfbf1;
-  color: #115e59;
-  border: 1px solid #99f6e4;
-}
-
-.countdown-badge-closed {
-  background-color: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+.countdown-badge-on-dark {
+  background-color: rgba(255, 255, 255, 0.10);
+  color: #dfc182;
+  border: 1px solid rgba(223, 193, 130, 0.35);
 }
 
 .countdown-meter-track {
   width: 100%;
-  height: 5px;
+  height: 3px;
   border-radius: 999px;
-  background-color: #e2e8f0;
+  background-color: rgba(0, 40, 85, 0.14);
   overflow: hidden;
+}
+
+.countdown-meter-track-dark {
+  background-color: rgba(255, 255, 255, 0.16);
 }
 
 .countdown-meter-fill {
   height: 100%;
   border-radius: 999px;
+  background: #002855;
   transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.countdown-meter-critical {
-  background: linear-gradient(90deg, #f43f5e 0%, #be123c 100%);
-}
-
-.countdown-meter-soon {
-  background: linear-gradient(90deg, #f59e0b 0%, #d97706 100%);
-}
-
-.countdown-meter-open {
-  background: linear-gradient(90deg, #14b8a6 0%, #0f766e 100%);
-}
-
-.countdown-meter-closed {
-  background: #94a3b8;
+.countdown-meter-fill-gold {
+  background: #dfc182;
 }
 
 /* Streamlined Document Upload Dropzone & Slot Cards */
 .upload-dropzone {
   position: relative;
-  border: 2px dashed #94a3b8;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+  border: 1.5px dashed rgba(0, 40, 85, 0.42);
+  border-radius: 8px;
+  background: rgba(248, 246, 241, 0.72);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .upload-dropzone:hover,
 .upload-dropzone.is-dragover {
   border-color: #002855;
-  background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
-}
-
-.upload-dropzone.is-dragover {
-  transform: scale(1.008);
+  background: rgba(235, 242, 250, 0.85);
 }
 
 .doc-slot-card {
-  border: 1px solid #dce2ea;
-  border-left: 3.5px solid #94a3b8;
+  border: 1px solid rgba(182, 194, 208, 0.78);
+  border-left: 3px solid #64748b;
   border-radius: 8px;
-  background-color: #ffffff;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  background-color: rgba(251, 249, 245, 0.82);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .doc-slot-card.is-required {
-  border-left-color: #d97706;
+  border-left-color: #9a7832;
 }
 
 .doc-slot-card.is-uploaded {
-  border-color: #a7f3d0;
-  border-left-color: #059669;
-  background-color: #f0fdf4;
+  border-color: rgba(22, 101, 52, 0.35);
+  border-left-color: #166534;
+  background-color: rgba(240, 250, 244, 0.84);
 }
 
 .doc-slot-card.is-dragover {
   border-color: #002855;
   border-left-color: #002855;
-  background-color: #eff6ff;
+  background-color: rgba(235, 242, 250, 0.88);
 }
 
 /* Wits Verification Checklist Items */
 .wits-check-item {
-  border: 1px solid #e2e8f0;
+  border: 1px solid rgba(182, 194, 208, 0.78);
   border-radius: 8px;
-  background-color: #ffffff;
+  background-color: rgba(251, 249, 245, 0.82);
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .wits-check-item:hover {
-  border-color: #cbd5e1;
+  border-color: #94a3b8;
 }
 
 .wits-check-item.is-verified {
-  border-color: #a7f3d0;
-  background-color: #f0fdf4;
+  border-color: rgba(22, 101, 52, 0.36);
+  background-color: rgba(240, 250, 244, 0.84);
 }
 
 .wits-check-item.is-compulsory:not(.is-verified) {
-  border-left: 3px solid #e11d48;
+  border-left: 3px solid #002855;
 }
 
 @media (prefers-reduced-motion: reduce) {

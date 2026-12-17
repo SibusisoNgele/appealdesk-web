@@ -19,12 +19,12 @@ const _guideUi = {
 };
 
 const _PDF_CONVEYOR_ITEMS = [
-  { short: 'WRC-1 Form', title: 'Online WRC-1 Form', icon: 'clipboard-check', tone: 'canva-sky', summary: 'Tick and submit the appeal declaration on Wits Student Self-Service.' },
-  { short: 'Appeal Letter', title: 'Appeal Letter', icon: 'pen-tool', tone: 'canva-violet', summary: 'Explain what went wrong in 2026 and your plan to pass in 2027.' },
-  { short: 'Health Form', title: 'Wits Health Form', icon: 'stethoscope', tone: 'canva-coral', summary: 'Stamped by your doctor or CCDU for any health issue (normal GP notes fail).' },
-  { short: 'Proof Docs', title: 'Proof Documents', icon: 'shield-check', tone: 'canva-mint', summary: 'Dated hospital records, death certificate, police affidavit, or NSFAS letter.' },
-  { short: 'Transcript', title: '2026 Transcript', icon: 'file-spreadsheet', tone: 'canva-amber', summary: 'Unofficial transcript PDF downloaded from Self-Service showing your codes.' },
-  { short: '2027 Plan', title: '2027 Study & Funding Plan', icon: 'rocket', tone: 'canva-teal', summary: 'Modules to repeat, tutoring, and written 2027 funding proof (if on N+2).' }
+  { short: 'WRC-1 Form', title: 'Online WRC-1 Form', summary: 'Tick and submit the appeal declaration on Wits Student Self-Service.' },
+  { short: 'Appeal Letter', title: 'Appeal Letter', summary: 'Explain what went wrong in 2026 and your plan to pass in 2027.' },
+  { short: 'Health Form', title: 'Wits Health Form', summary: 'Stamped by your doctor or CCDU for any health issue (normal GP notes fail).' },
+  { short: 'Proof Docs', title: 'Proof Documents', summary: 'Dated hospital records, death certificate, police affidavit, or NSFAS letter.' },
+  { short: 'Transcript', title: '2026 Transcript', summary: 'Unofficial transcript PDF downloaded from Self-Service showing your codes.' },
+  { short: '2027 Plan', title: '2027 Study & Funding Plan', summary: 'Modules to repeat, tutoring, and written 2027 funding proof (if on N+2).' }
 ];
 
 const _NPLUS2_NOTES = {
@@ -39,9 +39,9 @@ function buildCommitteeGatesAndNPlus2InfographicHtml() {
   const gIdx = _guideUi.activeGateIdx;
   const yr = _guideUi.selectedNPlus2Year || 5;
   const gates = [
-    { title: 'What Happened', sub: '2026 dates & missed exams', icon: 'calendar-clock', tone: 'canva-sky' },
-    { title: 'Real Proof', sub: 'Stamped Health Form or affidavit', icon: 'file-badge', tone: 'canva-mint' },
-    { title: '2027 Plan', sub: 'Repeat load, support & funding', icon: 'rocket', tone: 'canva-amber' }
+    { title: 'What Happened', sub: '2026 dates & missed exams' },
+    { title: 'Real Proof', sub: 'Stamped Health Form or affidavit' },
+    { title: '2027 Plan', sub: 'Repeat load, support & funding' }
   ];
 
   return `
@@ -52,10 +52,7 @@ function buildCommitteeGatesAndNPlus2InfographicHtml() {
         onmouseenter="_guideUi.gatePaused = true"
         onmouseleave="_guideUi.gatePaused = false"
       >
-        <div class="flex items-center gap-2.5">
-          <span class="canva-icon canva-icon-sm canva-violet"><i data-lucide="sparkles"></i></span>
-          <h4 class="font-corporate-serif text-base font-semibold wits-navy-text">Every Appeal Must Show Three Things</h4>
-        </div>
+        <h4 class="font-corporate-serif text-base font-semibold wits-navy-text">Every Appeal Must Show Three Things</h4>
 
         <div id="gatesInteractiveGrid" class="grid grid-cols-1 md:grid-cols-3 gap-2.5 relative">
           ${gates.map((g, i) => `
@@ -63,16 +60,13 @@ function buildCommitteeGatesAndNPlus2InfographicHtml() {
               data-gate-card="${i}"
               onmouseenter="setGuideGateActive(${i})"
               onclick="setGuideGateActive(${i})"
-              class="relative p-3.5 rounded bg-white border cursor-pointer transition-all duration-300 ${gIdx === i ? 'border-[#002855] border-t-[3px] border-t-[#002855] shadow-sm -translate-y-0.5' : 'border-slate-200 border-t-[3px] border-t-slate-300 opacity-85 hover:opacity-100'}"
+              class="relative p-3.5 rounded bg-[#faf8f4]/85 border cursor-pointer transition-all duration-300 ${gIdx === i ? 'border-[#002855] border-t-[3px] border-t-[#002855] shadow-sm -translate-y-0.5' : 'border-slate-300/80 border-t-[3px] border-t-slate-300 opacity-85 hover:opacity-100'}"
             >
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="canva-icon canva-icon-xs ${g.tone}"><i data-lucide="${g.icon}"></i></span>
-                  <strong class="font-corporate-serif text-sm sm:text-[15px] wits-navy-text truncate">${escapeHtml(g.title)}</strong>
-                </div>
+                <strong class="font-corporate-serif text-sm sm:text-[15px] wits-navy-text truncate">${escapeHtml(g.title)}</strong>
                 <span data-gate-dot="${i}" class="w-2 h-2 rounded-full shrink-0 transition-all duration-300 ${gIdx === i ? 'bg-[#002855] scale-125' : 'bg-slate-300'}"></span>
               </div>
-              <div class="text-xs text-slate-600 mt-1.5">${escapeHtml(g.sub)}</div>
+              <div class="text-xs text-slate-700 mt-1.5">${escapeHtml(g.sub)}</div>
             </div>
           `).join('')}
         </div>
@@ -81,15 +75,12 @@ function buildCommitteeGatesAndNPlus2InfographicHtml() {
       <!-- Right: Interactive Max Years (N+2) Selector -->
       <div class="xl:col-span-5 infographic-canvas p-4 sm:p-5 flex flex-col justify-between space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-amber"><i data-lucide="hourglass"></i></span>
-            <h4 class="font-corporate-serif text-base font-semibold wits-navy-text">Max Years Allowed (3-Year Degree)</h4>
-          </div>
-          <span class="text-[11px] text-slate-500">Tap a year</span>
+          <h4 class="font-corporate-serif text-base font-semibold wits-navy-text">Max Years Allowed (3-Year Degree)</h4>
+          <span class="text-[11px] text-slate-600">Tap a year</span>
         </div>
 
         <div class="space-y-2.5">
-          <div id="nPlus2YearBar" class="grid grid-cols-5 divide-x divide-slate-200 border border-slate-300 rounded overflow-hidden text-center text-xs bg-white">
+          <div id="nPlus2YearBar" class="grid grid-cols-5 divide-x divide-slate-300/80 border border-slate-300 rounded overflow-hidden text-center text-xs bg-[#faf8f4]/85">
             ${[
               { y: 1, label: 'Yr 1' },
               { y: 2, label: 'Yr 2' },
@@ -105,7 +96,7 @@ function buildCommitteeGatesAndNPlus2InfographicHtml() {
                   data-nplus-btn="${cell.y}"
                   onmouseenter="selectGuideNPlus2Year(${cell.y})"
                   onclick="selectGuideNPlus2Year(${cell.y})"
-                  class="py-2.5 px-1 font-semibold transition-all duration-200 cursor-pointer ${isSel ? 'bg-[#002855] text-white font-bold' : isFilled ? 'bg-slate-100 wits-navy-text' : 'bg-white text-slate-600 hover:bg-slate-50'}"
+                  class="py-2.5 px-1 font-semibold transition-all duration-200 cursor-pointer ${isSel ? 'bg-[#002855] text-white font-bold' : isFilled ? 'bg-slate-200/75 wits-navy-text' : 'bg-[#faf8f4]/85 text-slate-700 hover:bg-slate-100/80'}"
                 >
                   ${cell.label}
                 </button>
@@ -126,7 +117,7 @@ function setGuideGateActive(idx) {
   const cards = document.querySelectorAll('[data-gate-card]');
   cards.forEach((el, i) => {
     const active = i === idx;
-    el.className = `relative p-3.5 rounded bg-white border cursor-pointer transition-all duration-300 ${active ? 'border-[#002855] border-t-[3px] border-t-[#002855] shadow-sm -translate-y-0.5' : 'border-slate-200 border-t-[3px] border-t-slate-300 opacity-85 hover:opacity-100'}`;
+    el.className = `relative p-3.5 rounded bg-[#faf8f4]/85 border cursor-pointer transition-all duration-300 ${active ? 'border-[#002855] border-t-[3px] border-t-[#002855] shadow-sm -translate-y-0.5' : 'border-slate-300/80 border-t-[3px] border-t-slate-300 opacity-85 hover:opacity-100'}`;
     const dot = el.querySelector('[data-gate-dot]');
     if (dot) {
       dot.className = `w-2 h-2 rounded-full transition-all duration-300 ${active ? 'bg-[#002855] scale-125' : 'bg-slate-300'}`;
@@ -141,7 +132,7 @@ function selectGuideNPlus2Year(yr) {
     const y = Number(btn.getAttribute('data-nplus-btn'));
     const isSel = y === yr;
     const isFilled = y < yr;
-    btn.className = `py-2.5 px-1 font-semibold transition-all duration-200 cursor-pointer ${isSel ? 'bg-[#002855] text-white font-bold' : isFilled ? 'bg-slate-100 wits-navy-text' : 'bg-white text-slate-600 hover:bg-slate-50'}`;
+    btn.className = `py-2.5 px-1 font-semibold transition-all duration-200 cursor-pointer ${isSel ? 'bg-[#002855] text-white font-bold' : isFilled ? 'bg-slate-200/75 wits-navy-text' : 'bg-[#faf8f4]/85 text-slate-700 hover:bg-slate-100/80'}`;
   });
   const note = document.getElementById('nPlus2DynamicNote');
   if (note && _NPLUS2_NOTES[yr]) {
@@ -173,39 +164,31 @@ function buildIntegratedGroundsHtml() {
       ${buildCommitteeGatesAndNPlus2InfographicHtml()}
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="rounded-md bg-white border border-slate-200 border-t-[3px] border-t-[#166534] overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-mint"><i data-lucide="badge-check"></i></span>
+        <div class="rounded-md bg-[#faf8f4]/82 border border-slate-300/80 border-t-[3px] border-t-[#166534] overflow-hidden">
+          <div class="px-4 py-2.5 bg-[#f2efe8]/80 border-b border-slate-300/70">
             <h4 class="font-corporate-serif text-base font-semibold wits-navy-text">Accepted (With Proof)</h4>
           </div>
-          <ul class="glide-list divide-y divide-slate-100 text-sm" data-glide-list>
+          <ul class="glide-list divide-y divide-slate-200/80 text-sm" data-glide-list>
             <div class="glide-highlight-pill" style="border-left-color:#166534;" data-glide-pill></div>
             ${validItems.map(item => `
-              <li class="glide-row px-4 py-2.5 cursor-default flex items-start gap-2.5" data-glide-row>
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                <div>
-                  <strong class="font-semibold wits-navy-text">${escapeHtml(item.title)}:</strong>
-                  <span class="text-slate-600"> ${escapeHtml(item.req)}</span>
-                </div>
+              <li class="glide-row px-4 py-2.5 cursor-default" data-glide-row>
+                <strong class="font-semibold wits-navy-text">${escapeHtml(item.title)}:</strong>
+                <span class="text-slate-700"> ${escapeHtml(item.req)}</span>
               </li>
             `).join('')}
           </ul>
         </div>
 
-        <div class="rounded-md bg-white border border-slate-200 border-t-[3px] border-t-[#991b1b] overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2.5">
-            <span class="canva-icon canva-icon-sm canva-coral"><i data-lucide="octagon-x"></i></span>
+        <div class="rounded-md bg-[#faf8f4]/82 border border-slate-300/80 border-t-[3px] border-t-[#991b1b] overflow-hidden">
+          <div class="px-4 py-2.5 bg-[#f2efe8]/80 border-b border-slate-300/70">
             <h4 class="font-corporate-serif text-base font-semibold text-[#7f1d1d]">Usually Rejected</h4>
           </div>
-          <ul class="glide-list divide-y divide-slate-100 text-sm" data-glide-list>
+          <ul class="glide-list divide-y divide-slate-200/80 text-sm" data-glide-list>
             <div class="glide-highlight-pill" style="border-left-color:#991b1b;" data-glide-pill></div>
             ${invalidItems.map(item => `
-              <li class="glide-row px-4 py-2.5 cursor-default flex items-start gap-2.5" data-glide-row>
-                <i data-lucide="x-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
-                <div>
-                  <strong class="font-semibold text-slate-800">${escapeHtml(item.title)}:</strong>
-                  <span class="text-slate-600"> ${escapeHtml(item.desc)}</span>
-                </div>
+              <li class="glide-row px-4 py-2.5 cursor-default" data-glide-row>
+                <strong class="font-semibold text-slate-800">${escapeHtml(item.title)}:</strong>
+                <span class="text-slate-700"> ${escapeHtml(item.desc)}</span>
               </li>
             `).join('')}
           </ul>
@@ -283,12 +266,8 @@ function buildIntegratedChecklistHtml() {
       onmouseleave="_guideUi.pdfPaused = false"
     >
       <div class="flex items-center justify-between flex-wrap gap-2">
-        <div class="flex items-center gap-2.5">
-          <span class="canva-icon canva-icon-sm canva-teal"><i data-lucide="layers"></i></span>
-          <h3 class="font-corporate-serif text-lg sm:text-xl font-semibold wits-navy-text">Combine Into One PDF &amp; Wits Verification Checklist</h3>
-        </div>
+        <h3 class="font-corporate-serif text-lg sm:text-xl font-semibold wits-navy-text">Combine Into One PDF &amp; Wits Verification Checklist</h3>
         <button type="button" onclick="openDocumentsCategory('forms_senate')" class="btn-arrow-slide text-xs sm:text-sm font-semibold wits-navy-text hover:underline no-print inline-flex items-center gap-1.5">
-          <i data-lucide="folder-heart" class="w-4 h-4 text-amber-600"></i>
           <span>Official Forms</span> <span class="arrow-glyph">&rarr;</span>
         </button>
       </div>
@@ -309,11 +288,8 @@ function buildIntegratedChecklistHtml() {
                   class="pdf-conveyor-tile ${isAct ? 'is-active' : ''} ${isChk ? 'is-checked' : ''}"
                 >
                   <div class="flex items-center justify-between gap-1.5">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="canva-icon canva-icon-xs ${it.tone}"><i data-lucide="${it.icon}"></i></span>
-                      <span class="font-corporate-serif text-xs sm:text-[13.5px] font-semibold wits-navy-text truncate">${escapeHtml(it.short)}</span>
-                    </div>
-                    <span data-pdf-check="${idx}" class="w-4 h-4 rounded-sm border text-[10px] font-bold inline-flex items-center justify-center shrink-0 transition-colors ${isChk ? 'bg-[#166534] border-[#166534] text-white' : 'bg-white border-slate-300 text-transparent'}">&#10003;</span>
+                    <span class="font-corporate-serif text-xs sm:text-[13.5px] font-semibold wits-navy-text truncate">${escapeHtml(it.short)}</span>
+                    <span data-pdf-check="${idx}" class="w-4 h-4 rounded-sm border text-[10px] font-bold inline-flex items-center justify-center shrink-0 transition-colors ${isChk ? 'bg-[#166534] border-[#166534] text-white' : 'bg-[#faf8f4] border-slate-300 text-transparent'}">&#10003;</span>
                   </div>
                 </div>
               `;
@@ -348,28 +324,25 @@ function buildIntegratedChecklistHtml() {
         </div>
 
         <!-- Dynamic Active Tile Detail Strip (Tap any tile to check off) -->
-        <div class="bg-white border border-slate-200 rounded px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+        <div class="bg-[#faf8f4]/85 border border-slate-300/80 rounded px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
           <div id="pdfConveyorDetailText" class="min-w-0">
             <strong class="wits-navy-text">${escapeHtml(activeItem.title)}:</strong>
-            <span class="text-slate-600"> ${escapeHtml(activeItem.summary)}</span>
+            <span class="text-slate-700"> ${escapeHtml(activeItem.summary)}</span>
           </div>
-          <span class="text-[11px] text-slate-400 shrink-0">Tap tiles to tick off</span>
+          <span class="text-[11px] text-slate-500 shrink-0">Tap tiles to tick off</span>
         </div>
 
         <!-- Interactive Wits University Verification Checklist -->
-        <div class="pt-2 border-t border-slate-200/90 space-y-3">
+        <div class="pt-2 border-t border-slate-300/80 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="canva-icon canva-icon-xs canva-mint"><i data-lucide="clipboard-check"></i></span>
-              <h4 class="font-corporate-serif text-sm sm:text-base font-semibold wits-navy-text">Wits Pre-Submission Verification Checklist</h4>
-            </div>
-            <span id="publicWitsRulesCounter" class="font-corporate-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 wits-navy-text tabular-nums">
+            <h4 class="font-corporate-serif text-sm sm:text-base font-semibold wits-navy-text">Wits Pre-Submission Verification Checklist</h4>
+            <span id="publicWitsRulesCounter" class="font-corporate-mono text-xs font-bold px-2.5 py-0.5 rounded bg-slate-200/75 wits-navy-text tabular-nums">
               ${verifiedRulesCount}/${_PUBLIC_WITS_CHECKLIST_RULES.length} Verified
             </span>
           </div>
 
           <div class="countdown-meter-track">
-            <div id="publicWitsRulesBar" class="countdown-meter-fill countdown-meter-open" style="width: ${Math.max(8, Math.round((verifiedRulesCount / _PUBLIC_WITS_CHECKLIST_RULES.length) * 100))}%;"></div>
+            <div id="publicWitsRulesBar" class="countdown-meter-fill" style="width: ${Math.max(8, Math.round((verifiedRulesCount / _PUBLIC_WITS_CHECKLIST_RULES.length) * 100))}%;"></div>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -381,13 +354,13 @@ function buildIntegratedChecklistHtml() {
                   onclick="togglePublicWitsRule('${rule.key}')"
                   class="wits-check-item ${isChk ? 'is-verified' : ''} p-3 cursor-pointer flex items-start gap-2.5"
                 >
-                  <span data-public-wits-box="${rule.key}" class="mt-0.5 w-4 h-4 rounded-sm border text-[10px] font-bold inline-flex items-center justify-center shrink-0 transition-colors ${isChk ? 'bg-[#166534] border-[#166534] text-white' : 'bg-white border-slate-300 text-transparent'}">&#10003;</span>
+                  <span data-public-wits-box="${rule.key}" class="mt-0.5 w-4 h-4 rounded-sm border text-[10px] font-bold inline-flex items-center justify-center shrink-0 transition-colors ${isChk ? 'bg-[#166534] border-[#166534] text-white' : 'bg-[#faf8f4] border-slate-300 text-transparent'}">&#10003;</span>
                   <div class="min-w-0 flex-1 space-y-0.5">
                     <div class="flex flex-wrap items-center justify-between gap-1.5">
                       <strong class="text-xs sm:text-[13px] font-semibold wits-navy-text">${escapeHtml(rule.title)}</strong>
-                      <span class="font-corporate-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(rule.tag)}</span>
+                      <span class="font-corporate-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200/75 text-slate-700">${escapeHtml(rule.tag)}</span>
                     </div>
-                    <p class="text-xs text-slate-600 leading-snug">${escapeHtml(rule.desc)}</p>
+                    <p class="text-xs text-slate-700 leading-snug">${escapeHtml(rule.desc)}</p>
                   </div>
                 </div>
               `;
@@ -594,23 +567,20 @@ function selectFlowchartRoute(code) {
 
 function buildIntegratedJourneyHtml() {
   const stages = [
-    { title: 'Check Your Results Code', window: '17–21 Dec 2026', highlight: false, icon: 'scan-search', tone: 'canva-sky', summary: 'See if your transcript says MRNM, MRNL, MRNK, or MRNX.' },
-    { title: 'Collect Your Proof', window: 'Late Dec 2026', highlight: false, icon: 'folder-heart', tone: 'canva-violet', summary: 'Get your Wits Health Form stamped and gather dated proof.' },
-    { title: 'Upload Before Midnight', window: '02–06 Jan 2027 (24:00)', highlight: true, icon: 'upload-cloud', tone: 'canva-coral', summary: 'Upload one combined PDF on Self-Service before midnight.' },
-    { title: 'WRC-1 Decision', window: '06–12 Jan 2027', highlight: false, icon: 'mail-check', tone: 'canva-amber', summary: 'M1C means you can register; M1E can appeal to a WRC-2 hearing.' },
-    { title: 'WRC-2 Hearing & Register', window: '13–25 Jan 2027', highlight: false, icon: 'award', tone: 'canva-mint', summary: 'M1E and MRNL students attend an in-person hearing, then register if approved.' }
+    { title: 'Check Your Results Code', window: '17–21 Dec 2026', highlight: false, summary: 'See if your transcript says MRNM, MRNL, MRNK, or MRNX.' },
+    { title: 'Collect Your Proof', window: 'Late Dec 2026', highlight: false, summary: 'Get your Wits Health Form stamped and gather dated proof.' },
+    { title: 'Upload Before Midnight', window: '02–06 Jan 2027 (24:00)', highlight: true, summary: 'Upload one combined PDF on Self-Service before midnight.' },
+    { title: 'WRC-1 Decision', window: '06–12 Jan 2027', highlight: false, summary: 'M1C means you can register; M1E can appeal to a WRC-2 hearing.' },
+    { title: 'WRC-2 Hearing & Register', window: '13–25 Jan 2027', highlight: false, summary: 'M1E and MRNL students attend an in-person hearing, then register if approved.' }
   ];
 
   return `
     <div class="space-y-4">
-      <div class="flex items-center gap-2.5">
-        <span class="canva-icon canva-icon-sm canva-sky"><i data-lucide="git-branch"></i></span>
-        <h3 class="font-corporate-serif text-lg sm:text-xl font-semibold wits-navy-text">How the Process Works</h3>
-      </div>
+      <h3 class="font-corporate-serif text-lg sm:text-xl font-semibold wits-navy-text">How the Process Works</h3>
 
       ${buildStatutoryRoutingFlowchartSvgHtml()}
 
-      <!-- Open Flowing Vertical Rail List (matching "What We Check") -->
+      <!-- Open Flowing Vertical Rail List -->
       <div
         id="journeyFlowWrap"
         class="flow-list-wrap pt-1"
@@ -633,14 +603,11 @@ function buildIntegratedJourneyHtml() {
             >
               <span class="flow-list-dot" aria-hidden="true"></span>
               <div class="flow-list-body flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
-                <div class="flex items-start sm:items-center gap-3 text-sm">
-                  <span class="canva-icon canva-icon-sm ${st.tone}"><i data-lucide="${st.icon}"></i></span>
-                  <div>
-                    <strong class="font-corporate-serif text-base font-semibold wits-navy-text">${escapeHtml(st.title)}:</strong>
-                    <span class="text-slate-600"> ${escapeHtml(st.summary)}</span>
-                  </div>
+                <div class="text-sm">
+                  <strong class="font-corporate-serif text-base font-semibold wits-navy-text">${escapeHtml(st.title)}:</strong>
+                  <span class="text-slate-700"> ${escapeHtml(st.summary)}</span>
                 </div>
-                <span class="font-corporate-mono text-xs font-semibold tabular-nums shrink-0 pl-11 sm:pl-0 ${st.highlight ? 'text-[#991b1b]' : 'text-slate-500'}">${escapeHtml(st.window)}</span>
+                <span class="font-corporate-mono text-xs font-semibold tabular-nums shrink-0 ${st.highlight ? 'text-[#991b1b]' : 'text-slate-600'}">${escapeHtml(st.window)}</span>
               </div>
             </li>
           `).join('')}
@@ -653,29 +620,28 @@ function buildIntegratedJourneyHtml() {
 function buildHomeVisualGuidesSectionHtml() {
   const filter = state.homeGuideFilter || 'all';
   const tabs = [
-    { id: 'all', label: 'All', icon: 'sparkles' },
-    { id: 'grounds', label: 'Valid Reasons', icon: 'scale' },
-    { id: 'checklist', label: 'One PDF', icon: 'layers' },
-    { id: 'journey', label: 'Process', icon: 'git-branch' }
+    { id: 'all', label: 'All' },
+    { id: 'grounds', label: 'Valid Reasons' },
+    { id: 'checklist', label: 'One PDF & Checklist' },
+    { id: 'journey', label: 'Process' }
   ];
 
   const showAll = filter === 'all';
   return `
-    <section id="homeVisualGuides" data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-7 space-y-6" style="border-top: 3px solid #002855;">
+    <section id="homeVisualGuides" data-reveal class="photo-bg-panel px-4 sm:px-8 py-6 sm:py-8 space-y-6" style="border-top: 3px solid #002855;">
       <img src="${REAL_WITS_PHOTOS.libraryLawns}" onerror="this.onerror=null;this.src='${REAL_WITS_PHOTOS.greatHallMain}';" alt="" aria-hidden="true" class="photo-bg-media" />
       <div class="photo-bg-wash" aria-hidden="true"></div>
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-200/90">
-        <div class="flex items-center gap-3">
-          <span class="canva-icon canva-violet"><i data-lucide="wand-sparkles"></i></span>
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-300/80">
+        <div class="space-y-1">
           <h2 class="font-corporate-serif text-xl sm:text-2xl font-semibold wits-navy-text">
-            Appeal Guide
+            Appeal Guide &amp; Verification Rules
           </h2>
+          <p class="text-xs sm:text-sm text-slate-700">What Wits committees accept, how to merge your single PDF, and how the January cycle unfolds.</p>
         </div>
 
         <nav class="mobile-pill-scroll no-scrollbar flex items-center gap-1.5 no-print" aria-label="Guide sections">
           ${tabs.map(t => `
-            <button type="button" onclick="setHomeGuideFilter('${t.id}')" class="editorial-tab-btn shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 ${filter === t.id ? 'is-selected' : 'is-unselected'}">
-              <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>
+            <button type="button" onclick="setHomeGuideFilter('${t.id}')" class="editorial-tab-btn shrink-0 whitespace-nowrap ${filter === t.id ? 'is-selected' : 'is-unselected'}">
               <span>${escapeHtml(t.label)}</span>
             </button>
           `).join('')}
